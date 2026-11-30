@@ -18,6 +18,12 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: バージョンのタグを付ける
+        shell: bash
+        run: |
+          V="v$(node -p "require('./package.json').version")"
+          git tag "$V" 2>/dev/null || true
+          git push origin "$V" || true
       - run: npx electron-builder --win nsis --publish always
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
