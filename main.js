@@ -152,6 +152,7 @@ async function createWindow() {
   await setupYouTubeSession();
   const area = screen.getPrimaryDisplay().workAreaSize;
   const win = new BrowserWindow({
+    icon: path.join(__dirname, 'build', 'icon.png'),
     width: area.width, height: area.height, x: 0, y: 0, show: false, backgroundColor: '#14161c',
     title: 'かんたんカラオケ',
     webPreferences: {

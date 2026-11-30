@@ -36,6 +36,8 @@ const ADV = [
   { k: 'cRatio', label: '強さ（比率）', min: 1, max: 12, step: 0.5, def: 3, unit: ':1' },
   { k: 'cGain', label: '持ち上げ（メイクアップ）', min: 0, max: 18, step: 0.5, def: 4, unit: 'dB' },
   { sec: 'エコー' },
+  { k: 'echoLv', label: 'エコーの強さ（勇さんの画面には出していません）', type: 'select', def: '2',
+    options: [['0', 'なし'], ['1', '弱'], ['2', '中'], ['3', '強']] },
   { k: 'eMax', label: 'エコー「強」の量', min: 0.2, max: 2, step: 0.05, def: 1, unit: '倍' },
   { k: 'eMix', label: 'エコーの種類（0=ホールの響き ↔ 1=カラオケのやまびこ）', min: 0, max: 1, step: 0.05, def: 0.6, unit: '' },
   { k: 'eTime', label: 'やまびこの間隔', min: 60, max: 400, step: 5, def: 160, unit: 'ms' },
@@ -52,6 +54,7 @@ const ADV = [
     options: [['interactive', '小（遅れ少ない）'], ['balanced', '中'], ['playback', '大']] },
 ];
 const adv = Object.assign(Object.fromEntries(ADV.filter(a => a.k).map(a => [a.k, a.def])), store.get('adv', {}));
+if (!('echoLv' in store.get('adv', {}))) adv.echoLv = String(st.echo);   // 前の版のエコー設定を引きつぐ
 
 const levelGain = (lv, unity) => (lv <= 0 ? 0 : Math.pow(10, (lv - unity) * 3 / 20));
 
@@ -201,7 +204,7 @@ const Voice = {
       set(c.warm.gain, adv.warm); set(c.mid.gain, adv.mid); set(c.presence.gain, adv.presence); set(c.treble.gain, adv.treble);
       set(c.comp.threshold, adv.cThr); set(c.comp.ratio, adv.cRatio);
       set(c.makeup.gain, Math.pow(10, adv.cGain / 20));
-      const echoAmt = [0, 0.33, 0.66, 1][st.echo] * adv.eMax;
+      const echoAmt = [0, 0.33, 0.66, 1][Number(adv.echoLv) || 0] * adv.eMax;
       set(c.wet.gain, echoAmt);
       set(c.revWet.gain, 0.6 * (1 - adv.eMix));
       set(c.delWet.gain, 0.45 * adv.eMix);
@@ -257,7 +260,7 @@ function onHowl(hz) {
     st.voice = Math.max(1, st.voice - 2); store.set('voice', st.voice);
     did = `声の大きさを ${st.voice} に下げました`;
   }
-  drawBars();
+  drawKnobs();
   Voice.apply();
   showHowl(did);
 }
@@ -290,16 +293,27 @@ $('howlStopSp').addEventListener('click', () => {
 
 // マイクのメーター
 const meterBuf = new Float32Array(1024);
+const micLeds = [];
+for (let i = 0; i < 20; i++) { const e = document.createElement('i'); $('micLed').append(e); micLeds.push(e); }
+let micLit = -1, micPeak = 0;
 (function meterLoop() {
-  let w = 0;
+  let n = 0;
   if (Voice.meter) {
     Voice.meter.getFloatTimeDomainData(meterBuf);
     let s = 0;
     for (let i = 0; i < meterBuf.length; i++) s += meterBuf[i] * meterBuf[i];
     const db = 20 * Math.log10(Math.sqrt(s / meterBuf.length) + 1e-9);
-    w = Math.max(0, Math.min(100, (db + 60) / 60 * 100));
+    n = Math.max(0, Math.min(20, Math.round((db + 40) / 40 * 20)));   // -40〜0dB を20コマに
   }
-  $('meterBar').style.width = w + '%';
+  micPeak = n >= micPeak ? n : Math.max(n, micPeak - 0.5);          // 下がるときはゆっくり
+  const lit = Math.round(micPeak);
+  if (lit !== micLit) {
+    micLit = lit;
+    micLeds.forEach((e, i) => {
+      const c = i < lit ? (i >= 17 ? '#ff3a1a' : i >= 13 ? '#ffb000' : '#3cff3c') : '';
+      e.style.background = c; e.style.boxShadow = c ? '0 0 4px ' + c : '';
+    });
+  }
   requestAnimationFrame(meterLoop);
 })();
 
@@ -321,9 +335,6 @@ async function setupDevices(reason) {
     const changed = !sameDev(next.mic, current.mic) || !sameDev(next.hp, current.hp) ||
       !sameDev(next.sp, current.sp) || !Voice.stream;
     current = next;
-    $('micName').textContent = shortName(next.mic);
-    $('hpName').textContent = shortName(next.hp);
-    $('spName').textContent = shortName(next.sp);
     if (!next.mic) { Voice.stop(); toast('マイクが見つかりません。挿しなおしてください', 5000); return; }
     if (changed) {
       await Voice.start(next.mic, next.hp, next.sp);
@@ -332,7 +343,6 @@ async function setupDevices(reason) {
     sendToYT();
   } catch (e) {
     console.error(e);
-    $('micName').textContent = 'マイクを使えません';
     toast('マイク・ヘッドホンを確かめてください', 5000);
   }
 }
@@ -375,11 +385,18 @@ function onVideoChanged(url) {
   const v = videoIdOf(url);
   if (v && v !== currentVideo) {
     currentVideo = v;
-    setKey(0);            // 曲が変わったらキーは原曲に戻す
+    setKey(0, true);      // 曲が変わったらキーは原曲に戻す
+    const it = lastResults && lastResults.items.find(x => x.id === v);
+    setVfd(it ? it.title : '', it ? it.channel : '');
+    show('ended', false);
   }
-  $('playBtn').disabled = !isWatch(url);
-  $('restartBtn').disabled = !isWatch(url);
 }
+function setVfd(title, sub) {
+  $('vfdTitle').textContent = title || '―';
+  $('vfdSub').textContent = sub || '';
+  vfdFor = title ? currentVideo : null;
+}
+let vfdFor = null;
 
 yt.addEventListener('dom-ready', async () => {
   const url = yt.getURL();
@@ -402,10 +419,7 @@ yt.addEventListener('did-fail-load', (e) => {
   toast('読み込めませんでした。インターネットの接続を確かめて、もう一度えらんでください', 6000);
 });
 yt.addEventListener('console-message', (e) => {
-  if (e.message === '__KK__ended') {
-    toast('おつかれさまでした！ 次の曲をえらんでください', 4000);
-    showResults();
-  }
+  if (e.message === '__KK__ended') show('ended', true);
 });
 
 // 再生ボタンの表示を合わせる
@@ -417,9 +431,11 @@ setInterval(async () => {
     const shown = s.ready && (s.theater || Date.now() - videoLoadingSince > 4000);
     if (shown || Date.now() - videoLoadingSince > 30000) stopVideoLoading();
   }
-  const b = $('playBtn');
-  b.textContent = s.playing ? '⏸ 一時停止' : '▶ 再生';
-  b.classList.toggle('paused', !s.playing);
+  // 結果一覧から選んでいない動画は、ページの題名を表示管に出す
+  if (vfdFor !== currentVideo) {
+    const t = await ytCall('document.title');
+    if (t && t !== 'YouTube') setVfd(t.replace(/^\(\d+\)\s*/, '').replace(/\s*-\s*YouTube$/, ''), '');
+  }
 }, 700);
 
 // ---------------------------------------------------------------- 検索と結果
@@ -465,18 +481,22 @@ function renderResults(query, items) {
   grid.scrollTop = 0;
 }
 
+// 曲さがしの画面（テレビの中）を開く
 function showResults() {
   stopVideoLoading();
-  if (!lastResults) { show('welcome', true); return; }
+  show('ended', false);
   ytCall('(document.querySelector("video") && document.querySelector("video").pause(), 1)');
-  show('results', true);
+  show('finder', true);
+  show('results', !!lastResults);
+  show('welcome', !lastResults);
   $('closeResults').classList.toggle('hidden', !isWatch(yt.getURL()));
+  $('q').focus(); $('q').select();
 }
 
 function playVideo(id) {
-  show('results', false);
-  show('welcome', false);
-  setKey(0);
+  show('finder', false);
+  show('ended', false);
+  setKey(0, true);
   startVideoLoading();
   yt.loadURL('https://www.youtube.com/watch?v=' + id);
 }
@@ -486,17 +506,19 @@ async function search(raw) {
   if (!q0) { $('q').focus(); toast('曲名を入れてください'); return; }
   const q = /カラオケ|karaoke/i.test(q0) ? q0 : q0 + ' カラオケ';
   show('welcome', false);
+  show('results', false);
   showLoading('さがしています…');
   try {
     const items = await window.kk.search(q);
     lastResults = { q: q0, items };
     renderResults(q0, items);
+    show('finder', true);
     show('results', true);
     $('closeResults').classList.toggle('hidden', !isWatch(yt.getURL()));
   } catch (e) {
     console.error(e);
     // 予備：YouTubeの検索画面をそのまま出す
-    show('results', false);
+    show('finder', false);
     yt.loadURL('https://www.youtube.com/results?search_query=' + encodeURIComponent(q));
     toast('YouTubeの画面から動画をえらんでください', 5000);
   } finally {
@@ -505,48 +527,75 @@ async function search(raw) {
 }
 
 $('searchForm').addEventListener('submit', (e) => { e.preventDefault(); search($('q').value); });
-$('closeResults').addEventListener('click', () => show('results', false));
-$('backBtn').addEventListener('click', () => {
-  if (lastResults) showResults();
-  else { $('q').focus(); $('q').select(); }
+$('closeResults').addEventListener('click', () => {
+  show('finder', false);
+  ytCall('(document.querySelector("video") && document.querySelector("video").play(), 1)');
 });
+$('backBtn').addEventListener('click', showResults);
+$('endBack').addEventListener('click', showResults);
+$('againBtn').addEventListener('click', () => { show('ended', false); ytCall('__kk.restart()'); osd('もう一回'); });
 
 // ---------------------------------------------------------------- 操作パネル
-$('playBtn').addEventListener('click', () => ytCall('__kk.toggle()'));
-$('restartBtn').addEventListener('click', () => ytCall('__kk.restart()'));
+// 画面の右上に緑の文字を数秒だけ出す（昔のテレビの表示）
+function osd(text) {
+  const el = $('osd');
+  el.textContent = text;
+  el.classList.remove('hidden');
+  clearTimeout(osd.timer);
+  osd.timer = setTimeout(() => el.classList.add('hidden'), 2200);
+}
 
-function setKey(n) {
+// キーの表示：7セグ＋ランプ
+const SEG = { a: [8, 2, 34, 7], b: [42, 8, 7, 33], c: [42, 45, 7, 33], d: [8, 77, 34, 7], e: [1, 45, 7, 33], f: [1, 8, 7, 33], g: [8, 39.5, 34, 7] };
+const DIGIT = ['abcdef', 'bc', 'abged', 'abgcd', 'fgbc', 'afgcd', 'afgedc', 'abc'];
+const SEG_ON = '#ff3d1f', SEG_OFF = '#3a0f0a';
+function drawKey() {
+  const k = st.key, D = DIGIT[Math.abs(k)];
+  const sign = `<svg viewBox="0 0 30 86"><rect x="2" y="39.5" width="26" height="7" rx="3" fill="${k ? SEG_ON : SEG_OFF}"/>` +
+    `<rect x="11.5" y="30" width="7" height="26" rx="3" fill="${k > 0 ? SEG_ON : SEG_OFF}"/></svg>`;
+  const digit = '<svg viewBox="0 0 50 86">' + Object.entries(SEG).map(([n, [x, y, w, h]]) =>
+    `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="3" fill="${D.includes(n) ? SEG_ON : SEG_OFF}"/>`).join('') + '</svg>';
+  $('keySeg').innerHTML = sign + digit;
+  const dots = $('keyDots');
+  if (!dots.children.length) for (let i = -7; i <= 7; i++) { const e = document.createElement('i'); if (!i) e.className = 'z'; dots.append(e); }
+  [...dots.children].forEach((e, i) => e.classList.toggle('on', i - 7 === k));
+}
+function setKey(n, quiet) {
   st.key = Math.max(-7, Math.min(7, n));
-  $('keyVal').textContent = st.key === 0 ? '原曲' : (st.key > 0 ? '+' : '') + st.key;
+  drawKey();
   ytCall(`__kk.setSemi(${st.key})`);
+  if (!quiet) osd(st.key === 0 ? 'キー 原曲' : 'キー ' + (st.key > 0 ? '♯' : '♭') + Math.abs(st.key));
 }
 $('keyDown').addEventListener('click', () => setKey(st.key - 1));
 $('keyUp').addEventListener('click', () => setKey(st.key + 1));
+$('keyReset').addEventListener('click', () => setKey(0));
 
-function drawBars() {
-  for (const k of ['voice', 'music']) {
-    const el = $(k + 'Bars');
-    if (!el.children.length) for (let i = 0; i < 10; i++) el.append(document.createElement('i'));
-    [...el.children].forEach((b, i) => {
-      b.classList.toggle('on', i < st[k]);
-      b.style.height = (30 + i * 7.7) + '%';
-    });
+// 音量のつまみ（表示だけ。−／＋で回る）
+function knobSVG(v) {
+  const rad = (d) => (d - 90) * Math.PI / 180;
+  let t = '';
+  for (let i = 0; i <= 10; i++) {
+    const a = rad(-135 + i * 27), r2 = i % 5 === 0 ? 44 : 41;
+    t += `<line x1="${46 + 36 * Math.cos(a)}" y1="${46 + 36 * Math.sin(a)}" x2="${46 + r2 * Math.cos(a)}" y2="${46 + r2 * Math.sin(a)}" stroke="#d8d4c8" stroke-width="2"/>`;
   }
-  const e = $('echoBtn');
-  e.textContent = 'エコー：' + ['なし', '弱', '中', '強'][st.echo];
-  e.classList.toggle('off', !st.echo);
+  const a = rad(-135 + v * 27);
+  return `<svg viewBox="0 0 92 92">${t}<circle cx="46" cy="46" r="32" fill="#0a0a0a"/><circle cx="46" cy="46" r="29" fill="#b9b9b9"/>` +
+    `<circle cx="46" cy="46" r="24" fill="#d6d6d6"/><line x1="46" y1="46" x2="${46 + 20 * Math.cos(a)}" y2="${46 + 20 * Math.sin(a)}" stroke="#1a1a1a" stroke-width="3.5" stroke-linecap="round"/>` +
+    `<text x="46" y="91" text-anchor="middle" font-size="15" font-family="Arial Narrow,Arial" font-weight="700" fill="#f0ede3">${v}</text></svg>`;
+}
+function drawKnobs() {
+  $('voiceKnob').innerHTML = knobSVG(st.voice);
+  $('musicKnob').innerHTML = knobSVG(st.music);
 }
 document.querySelectorAll('button.pm').forEach(b => b.addEventListener('click', () => {
   const k = b.dataset.key;
   st[k] = Math.max(0, Math.min(10, st[k] + Number(b.dataset.d)));
   store.set(k, st[k]);
-  drawBars();
+  drawKnobs();
+  osd((k === 'voice' ? 'こえ ' : 'きょく ') + st[k]);
   if (k === 'voice') Voice.apply();
   else ytCall(`__kk.setVolume(${levelGain(st.music, 8)})`);
 }));
-$('echoBtn').addEventListener('click', () => {
-  st.echo = (st.echo + 1) % 4; store.set('echo', st.echo); drawBars(); Voice.apply();
-});
 
 // ---------------------------------------------------------------- 設定画面
 function fillSelect(sel, kind, value, allowNone) {
@@ -585,8 +634,8 @@ $('settingsClose').addEventListener('click', () => $('settings').close());
 
 // ---------------------------------------------------------------- 開始
 (async () => {
-  drawBars();
-  setKey(0);
+  drawKnobs();
+  setKey(0, true);
   ytCSS = await window.kk.ytCSS();
   await setupDevices('start');
   $('q').focus();
@@ -706,7 +755,7 @@ $('advImport').addEventListener('click', async () => {
     for (const a of ADV) if (a.k && d.adv && a.k in d.adv) adv[a.k] = d.adv[a.k];
     store.set('adv', adv);
     for (const k of ['voice', 'music', 'echo', 'noise', 'spk']) if (k in d) { st[k] = d[k]; store.set(k, d[k]); }
-    buildAdvanced(); drawBars(); restartVoice(); sendToYT();
+    buildAdvanced(); drawKnobs(); restartVoice(); sendToYT();
     toast('設定を読み込みました');
   } catch (e) { toast('このファイルは読み込めませんでした'); }
 });

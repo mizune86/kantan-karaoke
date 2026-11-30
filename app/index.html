@@ -8,81 +8,91 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header>
-  <form id="searchForm" class="search" autocomplete="off">
-    <input id="q" type="search" placeholder="曲名や歌手名を入れてください">
-    <button id="go" type="submit">🔍 さがす</button>
-  </form>
-  <div class="devices">
-    <div class="dev" title="マイク"><span class="ico">🎤</span><span id="micName">さがしています…</span>
-      <div class="meter"><div id="meterBar"></div></div></div>
-    <div class="dev" title="ヘッドホン（声＋曲）"><span class="ico">🎧</span><span id="hpName">—</span></div>
-    <div class="dev" title="スピーカー（声だけ）"><span class="ico">🔊</span><span id="spName">なし</span></div>
-    <button id="gear" class="small" title="設定">⚙</button>
-  </div>
-</header>
-
-<main>
-  <section id="stage">
+<div id="cab">
+<section id="tv">
+  <div id="stage">
     <webview id="yt" partition="persist:yt" src="about:blank"></webview>
 
-    <div id="welcome" class="overlay">
-      <div class="steps">
-        <div class="step"><b>①</b> 上の欄に <em>曲名</em> を入れる</div>
-        <div class="step"><b>②</b> <em>「さがす」</em> を押す</div>
-        <div class="step"><b>③</b> 歌いたい動画を <em>えらぶ</em></div>
+    <div id="finder" class="overlay">
+      <form id="searchForm" class="search" autocomplete="off">
+        <input id="q" type="search" placeholder="曲名や歌手名を入れてください">
+        <button id="go" type="submit" class="rub or">さがす</button>
+        <button id="closeResults" type="button" class="rub hidden">動画にもどる</button>
+      </form>
+      <div id="welcome">
+        <div class="steps">
+          <div class="step"><b>①</b> 上の欄に <em>曲名</em> を入れる</div>
+          <div class="step"><b>②</b> <em>「さがす」</em> を押す</div>
+          <div class="step"><b>③</b> 歌いたい動画を <em>えらぶ</em></div>
+        </div>
+        <p class="hint">マイクはもう使えます。声が聞こえるか試してみてください。</p>
       </div>
-      <p class="hint">マイクはもう使えます。声が聞こえるか試してみてください。</p>
+      <div id="results" class="hidden">
+        <div id="resultsTitle"></div>
+        <div id="grid"></div>
+      </div>
     </div>
 
-    <div id="results" class="overlay hidden">
-      <div class="results-head">
-        <div id="resultsTitle"></div>
-        <button id="closeResults" class="small hidden">▶ 動画にもどる</button>
+    <div id="ended" class="overlay hidden">
+      <div class="ended-t">おしまい</div>
+      <div class="ended-b">
+        <button id="againBtn" class="rub">もう一回</button>
+        <button id="endBack" class="rub or">ほかの曲</button>
       </div>
-      <div id="grid"></div>
     </div>
 
     <div id="loading" class="overlay hidden"><div class="spinner"></div><div id="loadingText">さがしています…</div></div>
-  </section>
+    <div id="osd" class="hidden"></div>
+  </div>
+</section>
 
-  <aside id="panel">
-    <div class="ctl">
-      <button id="playBtn" class="big play" disabled>▶ 再生</button>
-      <button id="restartBtn" class="mid" disabled>⏮ 最初から</button>
+<aside id="side" class="face">
+  <i class="screw tl"></i><i class="screw tr"></i><i class="screw bl"></i><i class="screw br"></i>
+  <div id="vfd">
+    <div class="en vfd-l">NOW PLAYING</div>
+    <div id="vfdTitle">―</div>
+    <div id="vfdSub"></div>
+  </div>
+  <div id="grille"></div>
+  <div class="badge-row">
+    <div class="badge">KANTAN KARAOKE&nbsp; KK-21</div>
+    <button id="gear" class="rub tiny" title="設定">設定</button>
+  </div>
+</aside>
+
+<section id="amp" class="face">
+  <i class="screw tl"></i><i class="screw tr"></i><i class="screw bl"></i><i class="screw br"></i>
+  <div class="sec s-mic">
+    <div class="ttl"><span class="jp">マイク</span><span class="en">MIC LEVEL</span></div>
+    <div id="micLed" class="led"></div>
+    <div class="en scale"><span>-40</span><span>-30</span><span>-20</span><span>-10</span><span class="hot">0 dB</span></div>
+  </div>
+  <div class="sec s-key">
+    <div class="ttl"><span class="jp">キー</span><span class="en">KEY CONTROL</span></div>
+    <button id="keyReset" class="rub tiny reset">原曲</button>
+    <button id="keyDown" class="rub kb" aria-label="キーを下げる">♭</button>
+    <div class="keymid">
+      <div id="keySeg" class="seg"></div>
+      <div id="keyDots" class="dots"></div>
+      <div class="en scale"><span>♭7</span><span>0</span><span>♯7</span></div>
     </div>
-
-    <div class="ctl">
-      <div class="label">キー</div>
-      <div class="row">
-        <button id="keyDown" class="mid key">♭ 下げる</button>
-        <div id="keyVal" class="value">原曲</div>
-        <button id="keyUp" class="mid key">♯ 上げる</button>
-      </div>
-    </div>
-
-    <div class="ctl">
-      <div class="label">声の大きさ</div>
-      <div class="row">
-        <button class="mid pm" data-key="voice" data-d="-1">－</button>
-        <div class="bars" id="voiceBars"></div>
-        <button class="mid pm" data-key="voice" data-d="1">＋</button>
-      </div>
-    </div>
-
-    <div class="ctl">
-      <div class="label">曲の大きさ</div>
-      <div class="row">
-        <button class="mid pm" data-key="music" data-d="-1">－</button>
-        <div class="bars" id="musicBars"></div>
-        <button class="mid pm" data-key="music" data-d="1">＋</button>
-      </div>
-    </div>
-
-    <button id="echoBtn" class="mid echo">エコー：あり</button>
-    <button id="backBtn" class="mid back">🔍 ほかの曲をえらぶ</button>
-  </aside>
-</main>
+    <button id="keyUp" class="rub kb" aria-label="キーを上げる">♯</button>
+  </div>
+  <div class="sec s-vol">
+    <div class="ttl"><span class="jp">声</span><span class="en">MIC VOLUME</span></div>
+    <button class="rub pm" data-key="voice" data-d="-1" aria-label="声を小さく">−</button>
+    <div id="voiceKnob" class="knob"></div>
+    <button class="rub pm" data-key="voice" data-d="1" aria-label="声を大きく">＋</button>
+  </div>
+  <div class="sec s-vol">
+    <div class="ttl"><span class="jp">曲</span><span class="en">MUSIC VOLUME</span></div>
+    <button class="rub pm" data-key="music" data-d="-1" aria-label="曲を小さく">−</button>
+    <div id="musicKnob" class="knob"></div>
+    <button class="rub pm" data-key="music" data-d="1" aria-label="曲を大きく">＋</button>
+  </div>
+  <button id="backBtn" class="rub or back">ほかの曲</button>
+</section>
+</div>
 
 <dialog id="settings">
   <h2>設定</h2>
