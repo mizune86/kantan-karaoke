@@ -77,7 +77,7 @@ async function hook() {
   const ctx = await ensureCtx();
   const src = ctx.createMediaElementSource(v);
   src.connect(S.pitch);
-  const resume = () => { if (ctx.state !== 'running') ctx.resume(); };
+  const resume = () => { if (ctx.state !== 'running') ctx.resume(); if (S.spk && S.spk.ctx.state !== 'running') S.spk.ctx.resume(); };
   v.addEventListener('play', resume);
   v.addEventListener('playing', resume);
   v.addEventListener('ended', () => {
@@ -92,6 +92,38 @@ async function hook() {
 S.setSemi = (n) => { S.semi = n; setPitchNode(n); };
 S.setVolume = (g) => { S.vol = g; if (S.gain) S.gain.gain.setTargetAtTime(g, S.ctx.currentTime, 0.03); };
 S.setSink = (label) => { S.sinkLabel = label || ''; applySink(); };
+
+// スピーカーにも曲を流す（マイク＋曲モード）。曲の音を2つ目の出口へ分ける
+S.spk = null;
+S.setSpeakerMusic = async (label, g) => {
+  label = label || '';
+  if (!label) {
+    if (S.spk) { try { S.spk.ctx.close(); } catch (e) { } try { S.gain.disconnect(S.spk.dest); } catch (e) { } S.spk = null; }
+    return;
+  }
+  const ctx = await ensureCtx();
+  if (S.spk && S.spk.label !== label) { const old = S.spk; S.spk = null; try { old.ctx.close(); } catch (e) { } try { S.gain.disconnect(old.dest); } catch (e) { } }
+  if (!S.spk) {
+    const dest = ctx.createMediaStreamDestination();
+    S.gain.connect(dest);
+    const c2 = new AudioContext({ latencyHint: 'playback' });
+    const src = c2.createMediaStreamSource(dest.stream);
+    const gain = c2.createGain();
+    gain.gain.value = 0;
+    src.connect(gain).connect(c2.destination);
+    S.spk = { ctx: c2, dest, gain, label };
+    try {
+      const devs = await navigator.mediaDevices.enumerateDevices();
+      const d = devs.find(x => x.kind === 'audiooutput' && x.deviceId !== 'default' &&
+        x.deviceId !== 'communications' && stripLabel(x.label) === label);
+      if (!d) throw new Error('speaker not found');
+      await c2.setSinkId(d.deviceId);
+    } catch (e) { console.warn('kk spk', e); try { c2.close(); } catch (e2) { } try { S.gain.disconnect(dest); } catch (e2) { } S.spk = null; return false; }
+    if (c2.state !== 'running') c2.resume();
+  }
+  S.spk.gain.gain.setTargetAtTime(g, S.spk.ctx.currentTime, 0.05);
+  return true;
+};
 S.toggle = () => {
   const v = document.querySelector('video');
   if (!v) return null;

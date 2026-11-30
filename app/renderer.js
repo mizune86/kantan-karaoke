@@ -46,6 +46,9 @@ const ADV = [
   { k: 'musicNorm', label: '曲ごとの音量差をならす', type: 'bool', def: true, music: true },
   { k: 'adSkip', label: '広告を自動スキップ＆小さくする', type: 'bool', def: true, music: true },
   { sec: 'スピーカー' },
+  { k: 'spMode', label: 'スピーカーから出す音', type: 'select', def: 'voice', music: true,
+    options: [['voice', 'マイクだけ'], ['mix', 'マイク＋曲']] },
+  { k: 'spMusic', label: 'スピーカーの曲の大きさ（マイク＋曲のとき）', min: -24, max: 12, step: 1, def: 0, unit: 'dB', music: true },
   { k: 'spBoost', label: 'スピーカーの持ち上げ（小さいとき上げる）', min: 0, max: 24, step: 1, def: 9, unit: 'dB' },
   { k: 'spBuf', label: '音切れ対策（ガサガサするなら大きく。大きいほど少し遅れる）', type: 'select', def: 'balanced', restart: true,
     options: [['interactive', '小（遅れ少ない）'], ['balanced', '中'], ['playback', '大（いちばん安定）']] },
@@ -254,7 +257,7 @@ function onHowl(hz) {
   // 2) 音量も下げる（スピーカーを使っていればスピーカー、なければ声）
   let did;
   if (current.sp) {
-    st.spk = Math.max(1, st.spk - 2); store.set('spk', st.spk);
+    st.spk = Math.max(1, st.spk - 2); store.set('spk', st.spk); sendToYT();
     did = `スピーカーの音量を ${st.spk} に下げました`;
   } else {
     st.voice = Math.max(1, st.voice - 2); store.set('voice', st.voice);
@@ -370,6 +373,9 @@ function sendToYT() {
   ytCall(`__kk.setOptions(${JSON.stringify({ norm: !!adv.musicNorm, adSkip: !!adv.adSkip })})`);
   const sink = current.hp && !current.hpIsDefault ? KKDevices.strip(current.hp.label) : '';
   ytCall(`__kk.setSink(${JSON.stringify(sink)})`);
+  const spLabel = adv.spMode === 'mix' && current.sp ? KKDevices.strip(current.sp.label) : '';
+  const spGain = levelGain(st.spk, 6) * Math.pow(10, adv.spMusic / 20);
+  ytCall(`__kk.setSpeakerMusic(${JSON.stringify(spLabel)}, ${spGain})`);
 }
 const videoIdOf = (url) => { try { return new URL(url).searchParams.get('v'); } catch (e) { return null; } };
 const isWatch = (url) => /youtube\.com\/watch/.test(url || '');
@@ -626,7 +632,7 @@ function onOverride() {
   setupDevices('manual');
 }
 ['selMic', 'selHp', 'selSp'].forEach(id => $(id).addEventListener('change', onOverride));
-$('spkLevel').addEventListener('input', () => { st.spk = Number($('spkLevel').value); store.set('spk', st.spk); Voice.apply(); });
+$('spkLevel').addEventListener('input', () => { st.spk = Number($('spkLevel').value); store.set('spk', st.spk); Voice.apply(); sendToYT(); });
 document.querySelectorAll('input[name=noise]').forEach(r => r.addEventListener('change', () => {
   st.noise = Number(r.value); store.set('noise', st.noise); Voice.apply();
 }));

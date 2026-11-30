@@ -24,6 +24,23 @@ jobs:
           V="v$(node -p "require('./package.json').version")"
           git tag "$V" 2>/dev/null || true
           git push origin "$V" || true
+      # 先に下書きのリリースを1つだけ作る（ないと、ファイルごとに別のリリースが同時にできてしまう）
+      - name: 下書きのリリースを作る
+        shell: bash
+        run: |
+          V="v$(node -p "require('./package.json').version")"
+          gh release view "$V" >/dev/null 2>&1 || gh release create "$V" --draft --title "$V" --notes ""
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - run: npx electron-builder --win nsis --publish always
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # ファイルがそろってから公開する（祖父のPCが途中のリリースを取りにいかないように）
+      - name: リリースを公開する
+        shell: bash
+        run: |
+          V="v$(node -p "require('./package.json').version")"
+          gh release view "$V" --json assets -q '.assets[].name' | grep -qx latest.yml
+          gh release edit "$V" --draft=false --latest
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
