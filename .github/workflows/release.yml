@@ -1,0 +1,22 @@
+# v から始まるタグ（例: v2.1.0）を push すると、Windows でインストーラーを作って GitHub Releases に公開する。
+# 祖父のPCのアプリは、ここに置かれた新しい版を自動で取り込む。
+name: release
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx electron-builder --win nsis --publish always
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

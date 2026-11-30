@@ -1,0 +1,50 @@
+{
+  "name": "kantan-karaoke",
+  "version": "2.1.0",
+  "description": "YouTubeで歌える かんたんカラオケ",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win nsis",
+    "release": "electron-builder --win nsis --publish always"
+  },
+  "author": "Kento Mizune",
+  "dependencies": {
+    "electron-updater": "^6.8.11",
+    "soundtouchjs": "^0.3.0"
+  },
+  "devDependencies": {
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0",
+    "@sapphi-red/web-noise-suppressor": "^0.4.2"
+  },
+  "productName": "かんたんカラオケ",
+  "build": {
+    "appId": "jp.kento.kantankaraoke",
+    "productName": "かんたんカラオケ",
+    "files": [
+      "main.js",
+      "preload.js",
+      "app/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": "nsis",
+      "signAndEditExecutable": false
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": "always",
+      "shortcutName": "かんたんカラオケ",
+      "artifactName": "KantanKaraoke-Setup-${version}.${ext}"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "mizune86",
+        "repo": "kantan-karaoke"
+      }
+    ]
+  }
+}

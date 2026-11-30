@@ -1,0 +1,14 @@
+/* 動画ページでプレーヤー以外を隠して、画面いっぱいに映す */
+#masthead-container, ytd-masthead, #secondary, #below, #comments,
+ytd-watch-next-secondary-results-renderer, #related, ytd-mini-guide-renderer,
+tp-yt-app-drawer, #guide, ytd-popup-container ytd-mealbar-promo-renderer,
+.ytp-pause-overlay, .ytp-ce-element, .ytp-endscreen-content {
+  display: none !important;
+}
+html, body, ytd-app { background: #000 !important; }
+html:has(ytd-watch-flexy[theater]), html:has(ytd-watch-flexy[theater]) body { overflow: hidden !important; }
+ytd-app { --ytd-masthead-height: 0px !important; }
+#page-manager, ytd-page-manager { margin-top: 0 !important; }
+ytd-watch-flexy[theater] #full-bleed-container {
+  height: 100vh !important; max-height: 100vh !important; min-height: 0 !important;
+}

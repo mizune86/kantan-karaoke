@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy"
+      content="default-src 'self'; img-src 'self' https://i.ytimg.com data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'wasm-unsafe-eval'">
+<title>かんたんカラオケ</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <form id="searchForm" class="search" autocomplete="off">
+    <input id="q" type="search" placeholder="曲名や歌手名を入れてください">
+    <button id="go" type="submit">🔍 さがす</button>
+  </form>
+  <div class="devices">
+    <div class="dev" title="マイク"><span class="ico">🎤</span><span id="micName">さがしています…</span>
+      <div class="meter"><div id="meterBar"></div></div></div>
+    <div class="dev" title="ヘッドホン（声＋曲）"><span class="ico">🎧</span><span id="hpName">—</span></div>
+    <div class="dev" title="スピーカー（声だけ）"><span class="ico">🔊</span><span id="spName">なし</span></div>
+    <button id="gear" class="small" title="設定">⚙</button>
+  </div>
+</header>
+
+<main>
+  <section id="stage">
+    <webview id="yt" partition="persist:yt" src="about:blank"></webview>
+
+    <div id="welcome" class="overlay">
+      <div class="steps">
+        <div class="step"><b>①</b> 上の欄に <em>曲名</em> を入れる</div>
+        <div class="step"><b>②</b> <em>「さがす」</em> を押す</div>
+        <div class="step"><b>③</b> 歌いたい動画を <em>えらぶ</em></div>
+      </div>
+      <p class="hint">マイクはもう使えます。声が聞こえるか試してみてください。</p>
+    </div>
+
+    <div id="results" class="overlay hidden">
+      <div class="results-head">
+        <div id="resultsTitle"></div>
+        <button id="closeResults" class="small hidden">▶ 動画にもどる</button>
+      </div>
+      <div id="grid"></div>
+    </div>
+
+    <div id="loading" class="overlay hidden"><div class="spinner"></div><div id="loadingText">さがしています…</div></div>
+  </section>
+
+  <aside id="panel">
+    <div class="ctl">
+      <button id="playBtn" class="big play" disabled>▶ 再生</button>
+      <button id="restartBtn" class="mid" disabled>⏮ 最初から</button>
+    </div>
+
+    <div class="ctl">
+      <div class="label">キー</div>
+      <div class="row">
+        <button id="keyDown" class="mid key">♭ 下げる</button>
+        <div id="keyVal" class="value">原曲</div>
+        <button id="keyUp" class="mid key">♯ 上げる</button>
+      </div>
+    </div>
+
+    <div class="ctl">
+      <div class="label">声の大きさ</div>
+      <div class="row">
+        <button class="mid pm" data-key="voice" data-d="-1">－</button>
+        <div class="bars" id="voiceBars"></div>
+        <button class="mid pm" data-key="voice" data-d="1">＋</button>
+      </div>
+    </div>
+
+    <div class="ctl">
+      <div class="label">曲の大きさ</div>
+      <div class="row">
+        <button class="mid pm" data-key="music" data-d="-1">－</button>
+        <div class="bars" id="musicBars"></div>
+        <button class="mid pm" data-key="music" data-d="1">＋</button>
+      </div>
+    </div>
+
+    <button id="echoBtn" class="mid echo">エコー：あり</button>
+    <button id="backBtn" class="mid back">🔍 ほかの曲をえらぶ</button>
+  </aside>
+</main>
+
+<dialog id="settings">
+  <h2>設定</h2>
+  <p class="note">ふだんは「自動」のままでOK。つないだ機器から自動で選びます。</p>
+  <label>マイク<select id="selMic"></select></label>
+  <label>ヘッドホン（声＋曲）<select id="selHp"></select></label>
+  <label>スピーカー（声だけ）<select id="selSp"></select></label>
+  <label>スピーカーの音量<input id="spkLevel" type="range" min="0" max="10" step="1"></label>
+  <div class="radio">ノイズ消し
+    <label><input type="radio" name="noise" value="0">切</label>
+    <label><input type="radio" name="noise" value="1">弱</label>
+    <label><input type="radio" name="noise" value="2">中</label>
+    <label><input type="radio" name="noise" value="3">強</label>
+  </div>
+  <div class="dialog-buttons">
+    <button id="advOpen" class="link">詳細設定（ケント用）</button>
+    <button id="settingsClose" class="mid">閉じる</button>
+  </div>
+</dialog>
+
+<dialog id="advanced">
+  <h2>詳細設定</h2>
+  <p class="note">歌いながら動かすとその場で変わります。変更は自動で保存されます（Ctrl+Shift+D でも開けます）。</p>
+  <div id="advStatus" class="adv-status"></div>
+  <div id="advBody"></div>
+  <div class="dialog-buttons">
+    <span>
+      <button id="advReset" class="link">最初の状態に戻す</button>
+      <button id="advExport" class="link">設定を書き出す</button>
+      <button id="advImport" class="link">設定を読み込む</button>
+    </span>
+    <button id="advClose" class="mid">閉じる</button>
+  </div>
+</dialog>
+
+<div id="howl" class="hidden">
+  <div class="howl-box">
+    <div class="howl-title">⚠ ハウリング（キーン）が起きました</div>
+    <div class="howl-did">自動で「キーン」の音を消して、<b id="howlDid"></b></div>
+    <div class="howl-sub">また起きるときは、こうしてください：</div>
+    <ul id="howlTips"></ul>
+    <div class="howl-buttons">
+      <button id="howlStopSp" class="mid">🔇 スピーカーを止める</button>
+      <button id="howlClose" class="mid ok">✓ わかった</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="hidden"></div>
+<script src="devices.js"></script>
+<script src="howl.js"></script>
+<script src="renderer.js"></script>
+</body>
+</html>
