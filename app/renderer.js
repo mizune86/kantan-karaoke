@@ -45,6 +45,12 @@ const ADV = [
   { k: 'rLen', label: 'ホールの響きの長さ', min: 0.4, max: 4, step: 0.1, def: 1.8, unit: '秒' },
   { k: 'musicNorm', label: '曲ごとの音量差をならす', type: 'bool', def: true, music: true },
   { k: 'adSkip', label: '広告を自動スキップ＆小さくする', type: 'bool', def: true, music: true },
+  { sec: 'ハウリング対策' },
+  { k: 'afs', label: '自動ハウリング抑制（キーンの高さだけを細く削る。業務用のフィードバック・サプレッサーと同じ方式）', type: 'bool', def: true },
+  { k: 'fsHz', label: '周波数シフト（スピーカー使用時、1kHzより上を少しずらしてキーンを育ちにくくする。部屋によって効き方が違う。0で切）', min: 0, max: 8, step: 1, def: 0, unit: 'Hz', restart: true },
+  { k: 'afsReset', label: '覚えているキーンの高さ', type: 'action', button: '消してやり直す',
+    info: () => { const n = Voice.afs ? Voice.afs.slots.filter(Boolean).length : 0; return n ? `いま ${n} か所を削っています` : 'いまは削っていません'; },
+    run: () => { if (Voice.afs) { Voice.afs.clear(); saveAfs(); } for (const c of Voice.chains) for (const n of c.notches) n.gain.setTargetAtTime(0, c.ctx.currentTime, 0.05); toast('ハウリングの記録を消しました'); } },
   { sec: 'スピーカー' },
   { k: 'spMode', label: 'スピーカーから出す音', type: 'select', def: 'voice', music: true,
     options: [['voice', 'マイクだけ'], ['mix', 'マイク＋曲']] },
@@ -83,10 +89,13 @@ function makeReverbIR(ctx, seconds = 1.6) {
 
 let rnnoiseWasm = null;
 const Voice = {
-  stream: null, chains: [], meter: null, howl: null, notchFreqs: [0, 0, 0, 0], notchNext: 0,
+  stream: null, chains: [], meter: null, howl: null, afs: null, afsKey: '',
 
   async start(mic, hp, sp) {
     this.stop();
+    this.spOn = !!sp;
+    this.micLabel = mic ? KKDevices.strip(mic.label) : '';
+    this.outLabel = sp ? 'sp:' + KKDevices.strip(sp.label) : hp ? 'hp:' + KKDevices.strip(hp.label) : '';
     this.stream = await navigator.mediaDevices.getUserMedia({
       audio: {
         deviceId: mic ? { exact: mic.deviceId } : undefined,
@@ -119,14 +128,24 @@ const Voice = {
     const ctx = new AudioContext({ latencyHint: isSpeaker ? adv.spBuf : adv.hpBuf, sampleRate: 48000 });
     if (dev && typeof ctx.setSinkId === 'function') await ctx.setSinkId(dev.deviceId);
     await ctx.audioWorklet.addModule('gate-worklet.js');
+    // 周波数シフト（スピーカーを使うときだけ。失敗しても歌えるように素通しにする）
+    let fshift = null;
+    const fsHz = this.spOn && adv.fsHz > 0 ? adv.fsHz : 0;
+    if (fsHz) {
+      try {
+        await ctx.audioWorklet.addModule('fshift-worklet.js');
+        fshift = new AudioWorkletNode(ctx, 'kk-fshift', { processorOptions: { hz: fsHz, split: 1000 } });
+      } catch (e) { console.warn('fshift', e); }
+    }
+    const duck = ctx.createGain();   // キーンが大きいときに一瞬だけ全体を下げる
     const src = ctx.createMediaStreamSource(this.stream);
     const hpf = ctx.createBiquadFilter();
     hpf.type = 'highpass'; hpf.frequency.value = 100;
     const gate = new AudioWorkletNode(ctx, 'kk-gate');
-    // ハウリング対策のノッチ（ふだんは素通し）
-    const notches = [0, 1, 2, 3].map(() => {
+    // ハウリング対策のノッチ（ふだんは素通し）。細さは約1/20オクターブ
+    const notches = Array.from({ length: FeedbackSuppressor.SLOTS }, () => {
       const n = ctx.createBiquadFilter();
-      n.type = 'peaking'; n.frequency.value = 1000; n.Q.value = 18; n.gain.value = 0;
+      n.type = 'peaking'; n.frequency.value = 1000; n.Q.value = 20; n.gain.value = 0;
       return n;
     });
     // 音色
@@ -170,7 +189,8 @@ const Voice = {
     } else this.nsActive = adv.nsMode;
     node = node.connect(hpf);
     for (const n of notches) node = node.connect(n);
-    node.connect(gate).connect(warm).connect(mid).connect(presence).connect(treble).connect(lpf)
+    if (fshift) node = node.connect(fshift);
+    node.connect(duck).connect(gate).connect(warm).connect(mid).connect(presence).connect(treble).connect(lpf)
       .connect(comp).connect(makeup).connect(voice);
     voice.connect(out);
     voice.connect(wet);
@@ -189,12 +209,19 @@ const Voice = {
       const howl = ctx.createAnalyser();
       howl.fftSize = 4096; howl.smoothingTimeConstant = 0;
       notches[notches.length - 1].connect(howl);
-      this.howl = { an: howl, det: new HowlDetector(ctx.sampleRate, howl.fftSize), buf: new Float32Array(howl.frequencyBinCount) };
+      this.howl = { an: howl, buf: new Float32Array(howl.frequencyBinCount) };
+      // キーンの記録はマイクと出口の組み合わせごとに覚えておく
+      const key = 'afs:' + [this.micLabel, this.outLabel].join('|');
+      if (!this.afs || this.afsKey !== key || this.afs.binHz !== ctx.sampleRate / howl.fftSize) {
+        this.afs = new FeedbackSuppressor(ctx.sampleRate, howl.fftSize);
+        this.afs.load(store.get(key, []));
+        this.afsKey = key;
+      }
     }
     if (ctx.state !== 'running') ctx.resume();
-    for (const [i, f] of this.notchFreqs.entries()) if (f) { notches[i].frequency.value = f; notches[i].gain.value = -30; }
+    if (this.afs) this.afs.slots.forEach((sl, i) => { if (sl) { notches[i].frequency.value = sl.hz; notches[i].gain.value = sl.depth; } });
     this.trimNode = trim; this.rawAn = raw;
-    return { ctx, gate, voice, wet, out, isSpeaker, notches, trim, hpf, warm, mid, presence, treble, lpf, comp, makeup,
+    return { ctx, gate, duck, voice, wet, out, isSpeaker, notches, trim, hpf, warm, mid, presence, treble, lpf, comp, makeup,
       conv, revWet, delay, fb, delWet, send, rLen: adv.rLen };
   },
 
@@ -233,28 +260,44 @@ const Voice = {
 };
 
 // ---------------------------------------------------------------- ハウリング
+function saveAfs() { if (Voice.afs && Voice.afsKey) store.set(Voice.afsKey, Voice.afs.saved()); }
+
+// 0.05秒ごとにスペクトルを見て、キーンの芽を摘む
 let howlCooldown = 0;
 function checkHowl() {
-  const h = Voice.howl;
-  if (!h || performance.now() < howlCooldown) return;
+  const h = Voice.howl, afs = Voice.afs;
+  if (!h || !afs || !adv.afs) return;
   h.an.getFloatFrequencyData(h.buf);
-  const r = h.det.update(h.buf);
-  if (r) onHowl(r.hz);
-}
-setInterval(checkHowl, 100);
-
-function onHowl(hz) {
-  howlCooldown = performance.now() + 1500;
-  // 1) その高さの音だけ削る
-  const k = Voice.notchNext;
-  Voice.notchNext = (k + 1) % 4;
-  Voice.notchFreqs[k] = hz;
-  for (const c of Voice.chains) {
-    const n = c.notches[k];
-    n.frequency.setValueAtTime(hz, c.ctx.currentTime);
-    n.gain.setTargetAtTime(-30, c.ctx.currentTime, 0.01);
+  const before = JSON.stringify(afs.saved());
+  for (const a of afs.update(h.buf, performance.now())) {
+    if (a.type === 'notch') {
+      for (const c of Voice.chains) {
+        const n = c.notches[a.slot], t = c.ctx.currentTime;
+        n.frequency.setValueAtTime(a.hz, t);
+        n.gain.setTargetAtTime(a.depth, t, 0.01);
+      }
+    } else if (a.type === 'duck') duckVoice(a.db);
+    else if (a.type === 'alarm') onHowl();
   }
-  // 2) 音量も下げる（スピーカーを使っていればスピーカー、なければ声）
+  if (JSON.stringify(afs.saved()) !== before) saveAfs();
+}
+setInterval(checkHowl, 50);
+
+// フィードバック・リミッター：すぐ下げて、1〜2秒かけて元に戻す（何度も来たら深くなる）
+function duckVoice(db) {
+  for (const c of Voice.chains) {
+    const g = c.duck.gain, t = c.ctx.currentTime;
+    const to = Math.max(0.18, g.value * Math.pow(10, db / 20));
+    g.cancelScheduledValues(t);
+    g.setTargetAtTime(to, t, 0.01);
+    g.setTargetAtTime(1, t + 0.6, 0.8);
+  }
+}
+
+// 削っても何度もキーンが出るとき＝置き方の問題。音量を下げて、勇さんに直し方を見せる
+function onHowl() {
+  if (performance.now() < howlCooldown) return;
+  howlCooldown = performance.now() + 30000;
   let did;
   if (current.sp) {
     st.spk = Math.max(1, st.spk - 2); store.set('spk', st.spk); sendToYT();
@@ -663,7 +706,15 @@ function buildAdvanced() {
     const name = document.createElement('span'); name.textContent = a.label;
     const val = document.createElement('b');
     let input;
-    if (a.type === 'bool') {
+    if (a.type === 'action') {
+      input = document.createElement('button'); input.type = 'button'; input.textContent = a.button;
+      const showInfo = () => { val.textContent = a.info ? a.info() : ''; };
+      showInfo();
+      input.addEventListener('click', (e) => { e.preventDefault(); a.run(); showInfo(); });
+      const top = document.createElement('div'); top.className = 'adv-top'; top.append(name, val);
+      row.append(top, input); box.append(row);
+      continue;
+    } else if (a.type === 'bool') {
       input = document.createElement('input'); input.type = 'checkbox'; input.checked = !!adv[a.k];
       row.classList.add('adv-bool');
     } else if (a.type === 'select') {
