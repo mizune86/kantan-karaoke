@@ -43,7 +43,8 @@
       {
         "provider": "github",
         "owner": "mizune86",
-        "repo": "kantan-karaoke"
+        "repo": "kantan-karaoke",
+        "releaseType": "release"
       }
     ]
   }

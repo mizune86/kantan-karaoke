@@ -4,7 +4,7 @@
 
 ## 新しい版を出す（自動アップデート）
 1. `package.json` の `version` を上げる（例 2.1.0 → 2.1.1）
-2. `git commit` → `git tag v2.1.1` → `git push --follow-tags`
+2. `git commit` → `git push`（package.json が変わると自動でビルドが走る。タグは自動で付く）
 3. GitHub Actions が Windows でインストーラーを作って Releases に公開（数分）
 4. 祖父のPCのアプリが起動10秒後に気づいて裏でダウンロードし、次に開いたときに入れ替わる
 
