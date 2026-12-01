@@ -3,7 +3,16 @@
   const VIRTUAL = /voicemeeter|vb-audio|vb-cable|cable (in|out)put|stereo mix|ステレオ ?ミキサー|what u hear|steam streaming|oculus|virtual|仮想|nvidia broadcast|krisp/i;
   const NOT_SPEAKER = /hdmi|displayport|display audio|nvidia high definition|amd high definition|intel\(r\) display|ディスプレイ|モニター|monitor|digital|デジタル|s\/?pdif|hands-?free|ハンズフリー|通信|communications/i;
   const GOOD_MIC = /usb|hori|karaoke|カラオケ|atr|audio-technica|オーディオテクニカ|samson|fifine|maono|shure|rode|yeti|seiren|hyperx|elgato|tonor/i;
-  const SPEAKER_HINT = /bluetooth|speaker|スピーカー|soundbar|サウンドバー|jbl|anker|soundcore|bose|srs|soundlink|marshall|boom/i;
+  const SPEAKER_HINT = /speaker|スピーカー|soundbar|サウンドバー/i;
+  // Bluetooth は声が 0.1〜0.25 秒遅れて、歌いにくくなる（遅延聴覚フィードバック）ので、自動では声に使わない。
+  // Windows のラベルにBluetoothとは書かれないことが多いので、名前の特徴と「同じ名前のハンズフリー」があるかで見分ける
+  const WIRELESS = /bluetooth|hands-?free|ハンズフリー|airpods|buds|\bstereo\)\s*$|soundlink|soundcore|wh-\d|wf-\d/i;
+  function isWireless(d, all) {
+    if (!d) return false;
+    if (WIRELESS.test(d.label)) return true;
+    const name = hw(d.label);
+    return all.some(x => x !== d && /hands-?free|ハンズフリー/i.test(x.label) && hw(x.label).includes(name));
+  }
 
   function strip(label) {
     return (label || '').replace(/^(既定|規定|Default|通信|Communications)\s*-\s*/i, '').trim();
@@ -68,14 +77,15 @@
     else {
       const avoid = new Set([hp && hw(hp.label), mic && hw(mic.label)].filter(Boolean));
       const cands = rOuts.filter(d => d !== hp && !VIRTUAL.test(d.label) && !NOT_SPEAKER.test(d.label) &&
-        !avoid.has(hw(d.label)) && SPEAKER_HINT.test(d.label));
+        !avoid.has(hw(d.label)) && SPEAKER_HINT.test(d.label) && !isWireless(d, devs));
       sp = cands[0] || null;
     }
     return {
       mic, hp, sp,
       hpIsDefault: !!(hp && strip(hp.label) === defOut),
+      hpWireless: isWireless(hp, devs),
     };
   }
 
-  root.KKDevices = { pick, strip, hw };
+  root.KKDevices = { pick, strip, hw, isWireless };
 })(typeof window !== 'undefined' ? window : globalThis);

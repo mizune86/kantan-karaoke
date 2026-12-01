@@ -95,7 +95,9 @@ S.setSink = (label) => { S.sinkLabel = label || ''; applySink(); };
 
 // スピーカーにも曲を流す（マイク＋曲モード）。曲の音を2つ目の出口へ分ける
 S.spk = null;
-S.setSpeakerMusic = async (label, g) => {
+let spkQueue = Promise.resolve();
+S.setSpeakerMusic = (label, g) => (spkQueue = spkQueue.then(() => setSpeakerMusic(label, g)).catch(() => false));
+async function setSpeakerMusic(label, g) {   // 同時に呼ばれても1つずつ順番に（二重に鳴らないように）
   label = label || '';
   if (!label) {
     if (S.spk) { try { S.spk.ctx.close(); } catch (e) { } try { S.gain.disconnect(S.spk.dest); } catch (e) { } S.spk = null; }
@@ -123,7 +125,7 @@ S.setSpeakerMusic = async (label, g) => {
   }
   S.spk.gain.gain.setTargetAtTime(g, S.spk.ctx.currentTime, 0.05);
   return true;
-};
+}
 S.toggle = () => {
   const v = document.querySelector('video');
   if (!v) return null;

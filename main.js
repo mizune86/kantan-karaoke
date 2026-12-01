@@ -172,6 +172,13 @@ async function createWindow() {
   // 別ウィンドウは開かせない
   win.webContents.on('did-attach-webview', (e, wc) => {
     wc.setWindowOpenHandler(() => ({ action: 'deny' }));
+    // YouTube の画面が落ちたら開き直す（真っ白のまま止まらないように）
+    wc.on('render-process-gone', (ev, d) => { console.warn('yt gone', d.reason); setTimeout(() => { try { wc.reload(); } catch (err) { } }, 1000); });
+  });
+  // アプリの画面そのものが落ちたときも開き直す
+  win.webContents.on('render-process-gone', (ev, d) => {
+    console.warn('main gone', d.reason);
+    if (d.reason !== 'clean-exit') setTimeout(() => { if (!win.isDestroyed()) win.reload(); }, 1000);
   });
 }
 
@@ -182,7 +189,17 @@ function setupAutoUpdate(win) {
   try { ({ autoUpdater } = require('electron-updater')); } catch (e) { return; }
   autoUpdater.autoDownload = true;
   autoUpdater.autoInstallOnAppQuit = true;
-  autoUpdater.on('update-downloaded', (info) => {
+  // 「閉じたときに入れ替え」は、アプリを開いたままPCの電源を切ると働かないことがある。
+  // そこで、起動して2分以内に準備ができたら（＝前回の分）、歌い始める前にその場で入れ替える
+  const startedAt = Date.now();
+  autoUpdater.on('update-downloaded', async (info) => {
+    let playing = false;
+    try { playing = await win.webContents.executeJavaScript('typeof isPlayingNow === "function" ? isPlayingNow() : false'); } catch (e) { }
+    if (Date.now() - startedAt < 120 * 1000 && !playing) {
+      win.webContents.send('kk-update', `新しい版（${info.version}）に入れ替えます。少し待つと、また開きます`);
+      setTimeout(() => autoUpdater.quitAndInstall(true, true), 3000);
+      return;
+    }
     win.webContents.send('kk-update', `新しい版（${info.version}）を準備しました。次に開いたときに入れ替わります`);
   });
   autoUpdater.on('error', (e) => console.warn('update', e && e.message));

@@ -384,7 +384,8 @@ async function setupDevices(reason) {
     if (!next.mic) { Voice.stop(); toast('マイクが見つかりません。挿しなおしてください', 5000); return; }
     if (changed) {
       await Voice.start(next.mic, next.hp, next.sp);
-      if (reason === 'change') toast('🎤 ' + shortName(next.mic) + ' を使います');
+      if (next.hpWireless) toast('ワイヤレス（Bluetooth）の機器だと、声が遅れて聞こえます。有線のヘッドホンかスピーカーがおすすめです', 9000);
+      else if (reason === 'change') toast('🎤 ' + shortName(next.mic) + ' を使います');
     }
     sendToYT();
   } catch (e) {
@@ -401,6 +402,8 @@ navigator.mediaDevices.addEventListener('devicechange', () => {
 
 // ---------------------------------------------------------------- YouTube
 let ytReady = false;
+let ytPlaying = false;
+function isPlayingNow() { return ytPlaying; }   // 自動更新が歌の途中で入れ替えないように（main.js から見る）
 let currentVideo = null;
 let lastResults = null;
 let cssKey = null;
@@ -476,6 +479,7 @@ setInterval(async () => {
   if (!ytReady || !isWatch(yt.getURL())) return;
   const s = await ytCall('__kk.state()');
   if (!s) return;
+  ytPlaying = !!s.playing;
   if (videoLoadingSince) {
     const shown = s.ready && (s.theater || Date.now() - videoLoadingSince > 4000);
     if (shown || Date.now() - videoLoadingSince > 30000) stopVideoLoading();
