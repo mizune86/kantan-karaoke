@@ -46,19 +46,21 @@
 
     near(db, bin, w = 2) { let m = -Infinity; for (let k = bin - w; k <= bin + w; k++) if (db[k] > m) m = db[k]; return m; }
 
-    isHowlLike(db, i, median) {
+    // null＝細い山ではない／{harm}＝細い山（harm：倍音があるか）
+    classify(db, i, median) {
       const P = db[i];
-      if (P - median < 25) return false;                         // 全体から見てとがっていない
+      if (P - median < 25) return null;                          // 全体から見てとがっていない
       let side = 0, cnt = 0;                                      // PNPR：すぐ横と比べて細いか
       for (const k of [-8, -7, -6, 6, 7, 8]) if (db[i + k] != null) { side += db[i + k]; cnt++; }
-      if (P - side / cnt < 18) return false;
-      // PHPR：倍音（2倍・3倍・半分・1.5倍）がそれなりにあれば声か楽器
+      if (P - side / cnt < 18) return null;
+      // PHPR：倍音（2倍・3倍・半分・1.5倍）がそれなりにあれば声か楽器。ただし、割れたキーンにも倍音は出る
+      let harm = false;
       for (const r of [2, 3, 0.5, 1.5]) {
         const h = Math.round(i * r);
         if (h - 2 < this.lo || h + 2 >= db.length) continue;
-        if (this.near(db, h) > P - 22) return P > -22;            // ただし、もう大きく鳴っているなら（割れて倍音が出ている）キーン扱い
+        if (this.near(db, h) > P - 22) { harm = true; break; }
       }
-      return true;
+      return { harm };
     }
 
     // 戻り値：やること [{type:'notch', slot, hz, depth} | {type:'duck', db} | {type:'alarm', hz}]
@@ -79,10 +81,12 @@
 
       const seen = [];
       for (const i of this.peaks(db)) {
-        if (!this.isHowlLike(db, i, median)) continue;
+        const k = this.classify(db, i, median);
+        if (!k) continue;
         let t = this.tracks.find(t => Math.abs(t.bin - i) <= 3);
         if (!t) { t = { bin: i, n: 0, p0: db[i], moved: 0 }; this.tracks.push(t); }
-        t.moved += Math.abs(t.bin - i); t.bin = i; t.n++; t.p = db[i];
+        t.moved += Math.abs(t.bin - i); t.bin = i; t.n++; t.p = db[i]; t.harm = k.harm; t.dom = db[i] - median;
+        (t.fh = t.fh || []).push(this.exactHz(db, i)); if (t.fh.length > 20) t.fh.shift();
         seen.push(t);
       }
       this.tracks = seen;    // 今回見えなかった候補は捨てる
@@ -90,14 +94,23 @@
       for (const t of this.tracks) {
         // IPMP：育っている（0.15秒以上で+6dB）か、大きいまま鳴り続けているものだけ。
         // 一定の大きさで伸ばす歌の音やハミングは育たないので、ここで外れる
-        const growing = t.n >= 3 && t.p - t.p0 >= 6;
-        const loud = t.n >= 6 && t.p > -20;
-        if (!growing && !loud) continue;
+        const growing = !t.harm && t.n >= 3 && t.p - t.p0 >= 6;
+        const loud = !t.harm && t.n >= 6 && t.p > -20;
+        // 人の声（ハミング・口笛も）は細かく高さが揺れる。キーンは機械的に一定
+        const recent = t.fh.slice(-6), spread = recent.length >= 6 ? Math.max(...recent) - Math.min(...recent) : Infinity;
+        const longSpread = t.fh.length >= 20 ? Math.max(...t.fh) - Math.min(...t.fh) : Infinity;
+        const steady = spread <= 3;
+        // 安全網：育つところを見逃して、鳴りっぱなしになったキーン（1秒間、高さの揺れ1.5Hz以内、全体より40dB以上とがったまま）
+        const stuck = !t.harm && t.n >= 20 && longSpread <= 1.5 && t.dom >= 40;
+        // 削ったばかり（5秒以内）の高さにまた出たら、すぐ深くする
+        const again = !t.harm && t.n >= 3 && steady &&
+          this.slots.some(s => s && s.depth < 0 && now - s.last < 5000 && Math.abs(Math.log2((t.bin * this.binHz) / s.hz)) < 1 / 24);
+        if (!growing && !loud && !stuck && !again) continue;
         const hz = this.exactHz(db, t.bin);
         if ((this.mute.get(t.bin) || 0) > now) continue;
         t.n = 0;
         this.recent = this.recent.filter(x => now - x < 20000); this.recent.push(now);
-        if (t.p > -30) acts.push({ type: 'duck', db: t.p > -18 ? -9 : -5 });
+        if (t.p > -30 || stuck || again) acts.push({ type: 'duck', db: t.p > -18 ? -9 : -5 });
         // 周波数シフトで高さが動き続けるキーンは、ノッチでは追いつかないので音量で止める
         if (t.moved > 6) { if (t.p <= -30) acts.push({ type: 'duck', db: -4 }); continue; }
         const a = this.place(hz, now);
