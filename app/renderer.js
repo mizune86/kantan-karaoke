@@ -431,7 +431,6 @@ function onVideoChanged(url) {
     setKey(0, true);      // 曲が変わったらキーは原曲に戻す
     const it = lastResults && lastResults.items.find(x => x.id === v);
     setVfd(it ? it.title : '', it ? it.channel : '');
-    show('ended', false);
   }
 }
 function setVfd(title, sub) {
@@ -462,7 +461,8 @@ yt.addEventListener('did-fail-load', (e) => {
   toast('読み込めませんでした。インターネットの接続を確かめて、もう一度えらんでください', 6000);
 });
 yt.addEventListener('console-message', (e) => {
-  if (e.message === '__KK__ended') show('ended', true);
+  // 曲の終わりは YouTube のおすすめ画面をそのまま見せて、次の曲をそこから選んでもらう
+  if (e.message === '__KK__ended') console.log('kk: ended');
 });
 
 // 再生ボタンの表示を合わせる
@@ -475,11 +475,8 @@ setInterval(async () => {
     const shown = s.ready && (s.theater || Date.now() - videoLoadingSince > 4000);
     if (shown || Date.now() - videoLoadingSince > 30000) stopVideoLoading();
   }
-  // 結果一覧から選んでいない動画は、ページの題名を表示管に出す
-  if (vfdFor !== currentVideo) {
-    const t = await ytCall('document.title');
-    if (t && t !== 'YouTube') setVfd(t.replace(/^\(\d+\)\s*/, '').replace(/\s*-\s*YouTube$/, ''), '');
-  }
+  // 表示管：プレーヤーが今流している曲の名前に合わせる（おすすめから選んだ曲も）
+  if (s.vid && s.vid === currentVideo && s.title && $('vfdTitle').textContent !== s.title) setVfd(s.title, s.author);
 }, 700);
 
 // ---------------------------------------------------------------- 検索と結果

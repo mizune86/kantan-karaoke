@@ -2,7 +2,7 @@
 #masthead-container, ytd-masthead, #secondary, #below, #comments,
 ytd-watch-next-secondary-results-renderer, #related, ytd-mini-guide-renderer,
 tp-yt-app-drawer, #guide, ytd-popup-container ytd-mealbar-promo-renderer,
-.ytp-pause-overlay, .ytp-ce-element, .ytp-endscreen-content {
+.ytp-pause-overlay, .ytp-ce-element {
   display: none !important;
 }
 html, body, ytd-app { background: #000 !important; }
