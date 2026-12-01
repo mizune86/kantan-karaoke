@@ -143,6 +143,7 @@ ipcMain.handle('adv-import', async () => {
   if (r.canceled || !r.filePaths[0]) return null;
   return fs.readFileSync(r.filePaths[0], 'utf8');
 });
+ipcMain.handle('app-version', () => require('./package.json').version);
 ipcMain.handle('yt-css', () => fs.readFileSync(path.join(__dirname, 'app', 'yt.css'), 'utf8'));
 
 // ---------------------------------------------------------------- 画面

@@ -178,3 +178,5 @@ dialog input[type=range] { width: 100%; }
 
 .adv-status { background: var(--card); border-radius: 8px; padding: .5em .8em; margin-bottom: .8em; color: var(--sub); }
 .adv-status.warn { color: #ff8a8a; font-weight: bold; }
+
+.app-version { font-size: .55em; font-weight: normal; opacity: .6; margin-left: .6em; letter-spacing: .05em; }

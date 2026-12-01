@@ -823,3 +823,5 @@ $('advImport').addEventListener('click', async () => {
 
 // ---------------------------------------------------------------- 自動アップデートのお知らせ
 window.kk.onUpdate((msg) => toast(msg, 8000));
+// 詳細設定の見出しに今の版を出す（ケント用）
+window.kk.version().then((v) => { $('appVersion').textContent = 'v' + v; }).catch(() => { });
