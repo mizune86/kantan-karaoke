@@ -97,6 +97,11 @@ button:disabled { opacity: .4; cursor: default; }
 #vfdTitle, #vfdSub { font-family: 'DotGothic16', monospace; color: #7dffe0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #vfdTitle { font-size: calc(var(--p) * 28); text-shadow: 0 0 8px #3fe0bd; }
 #vfdSub { font-size: calc(var(--p) * 18); text-shadow: 0 0 6px #3fe0bd; min-height: 1.2em; }
+/* 表示管に入りきらない曲名は、止めずに右から左へ流し続ける（同じ文を2つ並べて、つなぎ目なく回す） */
+#vfdTitle.scroll, #vfdSub.scroll { text-overflow: clip; }
+.vfd-run { display: inline-block; white-space: nowrap; will-change: transform; animation: vfd-run var(--dur, 10s) linear infinite; }
+.vfd-run > span { padding-right: 3em; }
+@keyframes vfd-run { from { transform: translateX(0); } to { transform: translateX(-50%); } }
 #grille { flex: 1; aspect-ratio: 1; max-width: 100%; min-height: 0; border-radius: 50%;
   background: radial-gradient(circle, #0c0c0c calc(var(--p) * 1.6), #2a2a2b calc(var(--p) * 2.2)) 0 0 / calc(var(--p) * 9) calc(var(--p) * 9);
   box-shadow: 0 0 0 calc(var(--p) * 6) #9b9b9b, 0 0 0 calc(var(--p) * 8) #3c3c3c, inset 0 0 30px #000; margin: calc(var(--p) * 8) 0; }

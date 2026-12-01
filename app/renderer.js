@@ -434,10 +434,26 @@ function onVideoChanged(url) {
   }
 }
 function setVfd(title, sub) {
-  $('vfdTitle').textContent = title || '―';
-  $('vfdSub').textContent = sub || '';
+  vfdText($('vfdTitle'), title || '―');
+  vfdText($('vfdSub'), sub || '');
   vfdFor = title ? currentVideo : null;
 }
+// 入りきらないときだけ流す。速さは文字の長さによらず一定（1秒あたり約3文字ぶん。読みやすい速さ）
+function vfdText(el, text) {
+  el.dataset.text = text;
+  el.classList.remove('scroll');
+  el.textContent = text;
+  requestAnimationFrame(() => {
+    if (el.dataset.text !== text || el.scrollWidth <= el.clientWidth + 1) return;
+    const run = document.createElement('span'); run.className = 'vfd-run';
+    for (let i = 0; i < 2; i++) { const s = document.createElement('span'); s.textContent = text; run.append(s); }
+    el.textContent = ''; el.append(run); el.classList.add('scroll');
+    const px = run.scrollWidth / 2, em = parseFloat(getComputedStyle(el).fontSize) || 16;
+    run.style.setProperty('--dur', Math.max(6, px / (em * 3)) + 's');
+  });
+}
+// 窓の大きさが変わったら、流すかどうかを決め直す
+window.addEventListener('resize', () => { for (const id of ['vfdTitle', 'vfdSub']) { const el = $(id); if (el.dataset.text != null) vfdText(el, el.dataset.text); } });
 let vfdFor = null;
 
 yt.addEventListener('dom-ready', async () => {
@@ -476,7 +492,7 @@ setInterval(async () => {
     if (shown || Date.now() - videoLoadingSince > 30000) stopVideoLoading();
   }
   // 表示管：プレーヤーが今流している曲の名前に合わせる（おすすめから選んだ曲も）
-  if (s.vid && s.vid === currentVideo && s.title && $('vfdTitle').textContent !== s.title) setVfd(s.title, s.author);
+  if (s.vid && s.vid === currentVideo && s.title && $('vfdTitle').dataset.text !== s.title) setVfd(s.title, s.author);
 }, 700);
 
 // ---------------------------------------------------------------- 検索と結果
