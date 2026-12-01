@@ -384,7 +384,8 @@ async function setupDevices(reason) {
     if (!next.mic) { Voice.stop(); toast('マイクが見つかりません。挿しなおしてください', 5000); return; }
     if (changed) {
       await Voice.start(next.mic, next.hp, next.sp);
-      if (next.hpWireless) toast('ワイヤレス（Bluetooth）の機器だと、声が遅れて聞こえます。有線のヘッドホンかスピーカーがおすすめです', 9000);
+      if (next.spSameAsHp) toast('スピーカー（声だけ）がヘッドホンと同じ出口なので、スピーカー側は使いません', 6000);
+      else if (next.hpWireless) toast('ワイヤレス（Bluetooth）の機器だと、声が遅れて聞こえます。有線のヘッドホンかスピーカーがおすすめです', 9000);
       else if (reason === 'change') toast('🎤 ' + shortName(next.mic) + ' を使います');
     }
     sendToYT();

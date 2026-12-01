@@ -80,7 +80,12 @@
         !avoid.has(hw(d.label)) && SPEAKER_HINT.test(d.label) && !isWireless(d, devs));
       sp = cands[0] || null;
     }
+    // 同じ出口を「ヘッドホン」と「スピーカー」の両方に選ぶと、声が2回、少しずれて出る
+    // （こもった音になり、ハウリングもしやすい）。手で選んだ場合も、スピーカー側は使わない
+    const sameAsHp = !!(sp && hp && strip(sp.label) === strip(hp.label));
+    if (sameAsHp) sp = null;
     return {
+      spSameAsHp: sameAsHp,
       mic, hp, sp,
       hpIsDefault: !!(hp && strip(hp.label) === defOut),
       hpWireless: isWireless(hp, devs),
