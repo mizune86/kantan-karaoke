@@ -1,6 +1,6 @@
 {
   "name": "kantan-karaoke",
-  "version": "2.3.6",
+  "version": "2.3.7",
   "description": "YouTubeで歌える かんたんカラオケ",
   "main": "main.js",
   "scripts": {

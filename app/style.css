@@ -115,6 +115,9 @@ button:disabled { opacity: .4; cursor: default; }
 .sec > .ttl { position: absolute; top: calc(var(--p) * -10); left: calc(var(--p) * 12); background: #1c1c1e; padding: 0 calc(var(--p) * 6);
   display: flex; gap: calc(var(--p) * 8); align-items: baseline; line-height: 1; }
 .ttl .jp { font-size: calc(var(--p) * 17); }
+/* 声・曲は大きく（音量つまみがどっちか、ひと目で分かるように）。英語はそのまま */
+.s-vol > .ttl { top: calc(var(--p) * -19); }
+.s-vol .ttl .jp { font-size: calc(var(--p) * 34); }
 .s-mic { width: calc(var(--p) * 220); display: flex; flex-direction: column; justify-content: center; gap: calc(var(--p) * 6); }
 .led { display: flex; gap: calc(var(--p) * 3); padding: calc(var(--p) * 6); background: #070707; border: 1px solid #000; }
 .led i { flex: 1; height: calc(var(--p) * 30); background: #1c1c1c; }
