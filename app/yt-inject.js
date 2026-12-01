@@ -201,13 +201,6 @@ S.state = () => {
     ready: !!(v && v.readyState >= 3), theater: !!(f && f.hasAttribute('theater')), vid, title, author };
 };
 
-// 曲が終わったら勝手に次へ進まず、YouTube のおすすめ画面で止める（自動再生を切る）
-function stopAutoplay() {
-  const t = document.querySelector('.ytp-autonav-toggle-button[aria-checked="true"]');
-  if (t) t.click();
-  const c = document.querySelector('.ytp-autonav-endscreen-upnext-cancel-button');
-  if (c && c.offsetParent) c.click();
-}
 
 // 動画ページはシアターモード（横いっぱい）にする。cookie が効かないときはボタンを押す
 let lastTheaterTry = 0;
@@ -225,4 +218,4 @@ function ensureTheater() {
 
 hook();
 ensureTheater();
-setInterval(() => { hook(); ensureTheater(); stopAutoplay(); }, 400);
+setInterval(() => { hook(); ensureTheater(); }, 400);   // 曲の終わりは YouTube の自動再生のまま（次のおすすめが始まる）

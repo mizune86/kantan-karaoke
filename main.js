@@ -58,7 +58,7 @@ function collectVideos(node, out) {
     const v = node.videoRenderer;
     const length = v.lengthText && (v.lengthText.simpleText ||
       (v.lengthText.runs && v.lengthText.runs.map(r => r.text).join('')));
-    if (length) {
+    if (length && !hasAdBadge(v)) {
       out.push({
         id: v.videoId,
         title: (v.title && (v.title.runs ? v.title.runs.map(r => r.text).join('') : v.title.simpleText)) || '',
@@ -77,14 +77,26 @@ function collectVideos(node, out) {
       if (k === 'text' && typeof val === 'string' && /^\d{1,2}(:\d{2}){1,2}$/.test(val)) length = val;
       return val;
     });
-    if (l.contentId && title && length) {
+    if (l.contentId && title && length && !hasAdBadge(l)) {
       let channel = '';
       try { channel = meta.metadata.contentMetadataViewModel.metadataRows[0].metadataParts[0].text.content; } catch (e) { }
       out.push({ id: l.contentId, title, channel, length });
     }
     return;
   }
-  for (const k of Object.keys(node)) collectVideos(node[k], out);
+  // 広告（検索の一番上に出やすい「スポンサー」の動画）は中身ごと飛ばす
+  for (const k of Object.keys(node)) if (!AD_KEY.test(k)) collectVideos(node[k], out);
+}
+const AD_KEY = /^(adSlotRenderer|adSlot.*|searchPyvRenderer|promoted.*Renderer|promotedSparkles.*|inFeedAdLayoutRenderer|.*AdRenderer|adLayoutRenderer|displayAdRenderer)$/i;
+// 「広告」「スポンサー」の札がついた動画も外す
+function hasAdBadge(v) {
+  let ad = false;
+  JSON.stringify(v, (k, val) => {
+    if (typeof val === 'string' && /^(広告|スポンサー|Sponsored|Ad)$/.test(val.trim())) ad = true;
+    if (/^(adBadge|badgeStyle)$/.test(k) && /AD|SPONSOR/i.test(JSON.stringify(val))) ad = true;
+    return val;
+  });
+  return ad;
 }
 
 function parseSearchHtml(html) {

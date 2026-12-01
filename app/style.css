@@ -65,18 +65,20 @@ button:disabled { opacity: .4; cursor: default; }
 #grid::-webkit-scrollbar { width: calc(var(--p) * 12); }
 #grid::-webkit-scrollbar-thumb { background: #55534e; border-radius: 6px; }
 #grid::-webkit-scrollbar-track { background: #151515; }
-#grid { flex: 1; overflow-y: auto; padding: calc(var(--p) * 14) calc(var(--p) * 16); display: grid; gap: calc(var(--p) * 14);
-  grid-template-columns: repeat(3, 1fr); grid-auto-rows: max-content; align-content: start; }
+/* 結果は1行に1つ。左に絵、右に大きな題名。縦にスクロール */
+#grid { flex: 1; overflow-y: auto; padding: calc(var(--p) * 14) calc(var(--p) * 16); display: grid; gap: calc(var(--p) * 12);
+  grid-template-columns: 1fr; grid-auto-rows: max-content; align-content: start; }
 .card { background: #1f1f21; border: 3px solid #050505; border-radius: calc(var(--p) * 6); overflow: hidden; cursor: pointer;
-  display: flex; flex-direction: column; }
+  display: grid; grid-template-columns: calc(var(--p) * 220) 1fr; grid-template-rows: 1fr auto; column-gap: calc(var(--p) * 6); }
+.card .thumb { grid-row: 1 / 3; }
 .card > * { flex: none; }
 .card:hover { border-color: var(--accent); }
 .thumb { position: relative; aspect-ratio: 16 / 9; background: #000; }
 .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .len { position: absolute; right: .4em; bottom: .4em; background: rgba(0,0,0,.8); padding: .05em .4em; border-radius: 4px; font-size: .8em; }
-.card .t { padding: .45em .6em .2em; font-size: calc(var(--p) * 17); line-height: 1.35; display: -webkit-box;
+.card .t { padding: .6em .6em .2em; font-size: calc(var(--p) * 24); line-height: 1.35; display: -webkit-box; align-self: center;
   -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.card .c { padding: 0 .6em .6em; color: var(--sub); font-size: calc(var(--p) * 13); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card .c { padding: 0 .6em .8em; color: var(--sub); font-size: calc(var(--p) * 17); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .empty { color: var(--sub); font-size: calc(var(--p) * 22); padding: 2em; }
 
 #ended { background: rgba(0,0,0,.75); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--p) * 34); }
