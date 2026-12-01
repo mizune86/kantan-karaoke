@@ -137,7 +137,7 @@ button:disabled { opacity: .4; cursor: default; }
 .keymid .scale { width: 100%; }
 .s-vol { width: calc(var(--p) * 214); display: flex; align-items: center; justify-content: space-between; }
 .pm { width: calc(var(--p) * 46); height: calc(var(--p) * 56); font-size: calc(var(--p) * 28); flex: none; }
-.knob svg { width: calc(var(--p) * 92); height: calc(var(--p) * 92); display: block; }
+.knob svg { width: calc(var(--p) * 92); height: calc(var(--p) * 120); display: block; }
 .back { flex: 1; font-size: calc(var(--p) * 27); margin: calc(var(--p) * 6) 0; white-space: nowrap; }
 
 /* 設定 */

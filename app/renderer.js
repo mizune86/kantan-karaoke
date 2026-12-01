@@ -671,9 +671,9 @@ function knobSVG(v) {
     t += `<line x1="${46 + 36 * Math.cos(a)}" y1="${46 + 36 * Math.sin(a)}" x2="${46 + r2 * Math.cos(a)}" y2="${46 + r2 * Math.sin(a)}" stroke="#d8d4c8" stroke-width="2"/>`;
   }
   const a = rad(-135 + v * 27);
-  return `<svg viewBox="0 0 92 92">${t}<circle cx="46" cy="46" r="32" fill="#0a0a0a"/><circle cx="46" cy="46" r="29" fill="#b9b9b9"/>` +
+  return `<svg viewBox="0 0 92 120">${t}<circle cx="46" cy="46" r="32" fill="#0a0a0a"/><circle cx="46" cy="46" r="29" fill="#b9b9b9"/>` +
     `<circle cx="46" cy="46" r="24" fill="#d6d6d6"/><line x1="46" y1="46" x2="${46 + 20 * Math.cos(a)}" y2="${46 + 20 * Math.sin(a)}" stroke="#1a1a1a" stroke-width="3.5" stroke-linecap="round"/>` +
-    `<text x="46" y="91" text-anchor="middle" font-size="15" font-family="Arial Narrow,Arial" font-weight="700" fill="#f0ede3">${v}</text></svg>`;
+    `<text x="46" y="118" text-anchor="middle" font-size="34" font-family="Arial Narrow,Arial" font-weight="700" fill="#f0ede3">${v}</text></svg>`;   // 数字は「声」「曲」と同じくらいの大きさ
 }
 function drawKnobs() {
   $('voiceKnob').innerHTML = knobSVG(st.voice);
