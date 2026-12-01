@@ -295,20 +295,10 @@ function duckVoice(db) {
 }
 
 // 削っても何度もキーンが出るとき＝置き方の問題。音量を下げて、勇さんに直し方を見せる
+// 何度もキーンが出たとき：前は警告画面を出して音量を下げていたが、誤検知で歌が止まるのでやめた。
+// キーンの高さを削る・一瞬下げる自動の対策（checkHowl）はそのまま続ける
 function onHowl() {
-  if (performance.now() < howlCooldown) return;
-  howlCooldown = performance.now() + 30000;
-  let did;
-  if (current.sp) {
-    st.spk = Math.max(1, st.spk - 2); store.set('spk', st.spk); sendToYT();
-    did = `スピーカーの音量を ${st.spk} に下げました`;
-  } else {
-    st.voice = Math.max(1, st.voice - 2); store.set('voice', st.voice);
-    did = `声の大きさを ${st.voice} に下げました`;
-  }
-  drawKnobs();
-  Voice.apply();
-  showHowl(did);
+  console.warn('kk howl: repeated feedback (no dialog)');
 }
 
 function showHowl(did) {
