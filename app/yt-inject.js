@@ -149,8 +149,9 @@ setInterval(() => {
   // 広告：スキップできるようになったら押す。流れている間は音を小さく
   if (S.adGain) S.adGain.gain.setTargetAtTime(ad && S.opts.adSkip ? 0.15 : 1, S.ctx.currentTime, 0.1);
   if (ad && S.opts.adSkip) {
-    const b = document.querySelector('.ytp-skip-ad-button, .ytp-ad-skip-button, .ytp-ad-skip-button-modern, .ytp-ad-skip-button-container button');
-    if (b && b.offsetParent !== null) b.click();
+    // ここでの click() は YouTube に無視されることがあるので、押す場所をアプリ側に教えて本物のクリックで押す（S.skipRect）
+    const b = skipButton();
+    if (b) b.click();
     return;
   }
   if (!S.opts.norm || !v || v.paused) return;
@@ -166,6 +167,25 @@ setInterval(() => {
   const want = Math.max(-12, Math.min(9, -20 - S.loud));
   S.norm.gain.setTargetAtTime(Math.pow(10, want / 20), S.ctx.currentTime, 1.5);
 }, 200);
+
+// 「スキップ」ボタン（YouTube が名前を変えても見つかるよう、いくつかの形で探す）
+function skipButton() {
+  const list = document.querySelectorAll('.ytp-skip-ad-button, .ytp-ad-skip-button, .ytp-ad-skip-button-modern, ' +
+    '.ytp-ad-skip-button-container button, [id^="skip-button"] button, .video-ads button[class*="skip"], .ytp-ad-module button[class*="skip"]');
+  for (const b of list) {
+    const r = b.getBoundingClientRect();
+    if (b.offsetParent !== null && r.width > 4 && r.height > 4 && getComputedStyle(b).visibility !== 'hidden' && getComputedStyle(b).opacity !== '0') return b;
+  }
+  return null;
+}
+S.skipRect = () => {
+  const p = document.querySelector('#movie_player');
+  if (!S.opts.adSkip || !p || !p.classList.contains('ad-showing')) return null;
+  const b = skipButton();
+  if (!b) return null;
+  const r = b.getBoundingClientRect();
+  return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+};
 
 S.state = () => {
   const v = document.querySelector('video');

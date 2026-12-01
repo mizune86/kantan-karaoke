@@ -401,6 +401,7 @@ navigator.mediaDevices.addEventListener('devicechange', () => {
 // ---------------------------------------------------------------- YouTube
 let ytReady = false;
 let ytPlaying = false;
+let lastSkipTry = 0;
 function isPlayingNow() { return ytPlaying; }   // 自動更新が歌の途中で入れ替えないように（main.js から見る）
 let currentVideo = null;
 let lastResults = null;
@@ -494,6 +495,11 @@ setInterval(async () => {
   const s = await ytCall('__kk.state()');
   if (!s) return;
   ytPlaying = !!s.playing;
+  // 広告の「スキップ」が出ていたら、本物のクリックで押す（2秒に1回まで）
+  if (Date.now() - lastSkipTry > 2000) {
+    const r = await ytCall('__kk.skipRect && __kk.skipRect()');
+    if (r) { lastSkipTry = Date.now(); window.kk.ytClick(yt.getWebContentsId(), r.x, r.y); }
+  }
   if (videoLoadingSince) {
     const shown = s.ready && (s.theater || Date.now() - videoLoadingSince > 4000);
     if (shown || Date.now() - videoLoadingSince > 30000) stopVideoLoading();

@@ -1,5 +1,5 @@
 // かんたんカラオケ（Electron版）メインプロセス
-const { app, BrowserWindow, session, ipcMain, net, Menu, screen, powerSaveBlocker, dialog } = require('electron');
+const { app, BrowserWindow, session, ipcMain, net, Menu, screen, powerSaveBlocker, dialog, webContents } = require('electron');
 const path = require('path');
 const fs = require('fs');
 
@@ -132,6 +132,15 @@ function buildInjectCode() {
 ipcMain.handle('inject-code', () => buildInjectCode());
 
 ipcMain.handle('rnnoise-wasm', () => fs.readFileSync(path.join(__dirname, 'app', 'vendor', 'rnnoise', 'rnnoise_simd.wasm')));
+// 広告の「スキップ」を本物のマウス操作として押す（ページ内の click() は無視されることがあるため）
+ipcMain.handle('yt-click', async (e, wcId, x, y) => {
+  const wc = webContents.fromId(wcId);
+  if (!wc || wc.isDestroyed() || !/youtube\.com/.test(wc.getURL())) return false;
+  wc.sendInputEvent({ type: 'mouseMove', x, y });
+  wc.sendInputEvent({ type: 'mouseDown', x, y, button: 'left', clickCount: 1 });
+  wc.sendInputEvent({ type: 'mouseUp', x, y, button: 'left', clickCount: 1 });
+  return true;
+});
 // YouTube のログイン状態（ケント用）。cookie は persist:yt に残るので、一度ログインすれば次からもそのまま
 ipcMain.handle('yt-login-state', async () => {
   const ses = session.fromPartition(YT_PARTITION);

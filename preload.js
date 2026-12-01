@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('kk', {
   advImport: () => ipcRenderer.invoke('adv-import'),
   ytLoginState: () => ipcRenderer.invoke('yt-login-state'),
   ytLogout: () => ipcRenderer.invoke('yt-logout'),
+  ytClick: (id, x, y) => ipcRenderer.invoke('yt-click', id, x, y),
   version: () => ipcRenderer.invoke('app-version'),
   onUpdate: (cb) => ipcRenderer.on('kk-update', (e, msg) => cb(msg)),
 });
