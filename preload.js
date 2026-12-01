@@ -7,6 +7,8 @@ contextBridge.exposeInMainWorld('kk', {
   rnnoiseWasm: () => ipcRenderer.invoke('rnnoise-wasm'),
   advExport: (json) => ipcRenderer.invoke('adv-export', json),
   advImport: () => ipcRenderer.invoke('adv-import'),
+  ytLoginState: () => ipcRenderer.invoke('yt-login-state'),
+  ytLogout: () => ipcRenderer.invoke('yt-logout'),
   version: () => ipcRenderer.invoke('app-version'),
   onUpdate: (cb) => ipcRenderer.on('kk-update', (e, msg) => cb(msg)),
 });

@@ -45,6 +45,13 @@ const ADV = [
   { k: 'rLen', label: 'ホールの響きの長さ', min: 0.4, max: 4, step: 0.1, def: 1.8, unit: '秒' },
   { k: 'musicNorm', label: '曲ごとの音量差をならす', type: 'bool', def: true, music: true },
   { k: 'adSkip', label: '広告を自動スキップ＆小さくする', type: 'bool', def: true, music: true },
+  { sec: 'YouTube アカウント' },
+  { k: 'ytLogin', label: 'ログインすると、おすすめや検索結果が勇さんの好みに合ってくる（一度ログインすれば次からもそのまま）', type: 'action', button: 'ログイン画面を開く',
+    info: () => ytLoggedIn ? 'ログイン中' : 'ログインしていません',
+    run: () => openYtLogin() },
+  { k: 'ytLogout', label: 'ログアウト（この PC の YouTube のログインを消す）', type: 'action', button: 'ログアウト',
+    info: () => '',
+    run: async () => { await window.kk.ytLogout(); ytLoggedIn = false; toast('ログアウトしました'); yt.loadURL('https://www.youtube.com/'); } },
   { sec: 'ハウリング対策' },
   { k: 'afs', label: '自動ハウリング抑制（キーンの高さだけを細く削る。業務用のフィードバック・サプレッサーと同じ方式）', type: 'bool', def: true },
   { k: 'fsHz', label: '周波数シフト（スピーカー使用時、1kHzより上を少しずらしてキーンを育ちにくくする。部屋によって効き方が違う。0で切）', min: 0, max: 8, step: 1, def: 0, unit: 'Hz', restart: true },
@@ -539,6 +546,28 @@ function renderResults(query, items) {
 }
 
 // 曲さがしの画面（テレビの中）を開く
+// ---------------------------------------------------------------- YouTube ログイン（ケント用）
+let ytLoggedIn = false;
+async function refreshLogin() { try { ytLoggedIn = await window.kk.ytLoginState(); } catch (e) { } }
+refreshLogin();
+let loggingIn = false;
+function openYtLogin() {
+  $('advanced').close();
+  show('finder', false); show('ended', false); stopVideoLoading();
+  loggingIn = true;
+  toast('ログインが終わると、自動でカラオケの画面に戻ります', 6000);
+  yt.loadURL('https://accounts.google.com/ServiceLogin?service=youtube&hl=ja&continue=' +
+    encodeURIComponent('https://www.youtube.com/signin?action_handle_signin=true&app=desktop&hl=ja&next=%2F'));
+}
+// ログインのページから YouTube に戻ってきたら、ログインできたか確かめて検索画面へ
+yt.addEventListener('did-navigate', async (e) => {
+  if (!loggingIn || !/^https:\/\/www\.youtube\.com\//.test(e.url)) return;
+  loggingIn = false;
+  await refreshLogin();
+  toast(ytLoggedIn ? 'YouTube にログインしました' : 'ログインできませんでした', 6000);
+  showResults();
+});
+
 function showResults() {
   stopVideoLoading();
   show('ended', false);

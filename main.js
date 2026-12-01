@@ -109,7 +109,8 @@ ipcMain.handle('yt-search', async (e, query) => {
     }));
   }
   const url = 'https://www.youtube.com/results?hl=ja&gl=JP&search_query=' + encodeURIComponent(query);
-  const res = await net.fetch(url, {
+  // YouTube の画面と同じ入れ物（cookie）で検索する。ログインしていれば、その人向けの結果になる
+  const res = await session.fromPartition(YT_PARTITION).fetch(url, {
     headers: { 'User-Agent': app.userAgentFallback, 'Accept-Language': 'ja-JP,ja;q=0.9' },
   });
   if (!res.ok) throw new Error('HTTP ' + res.status);
@@ -131,6 +132,23 @@ function buildInjectCode() {
 ipcMain.handle('inject-code', () => buildInjectCode());
 
 ipcMain.handle('rnnoise-wasm', () => fs.readFileSync(path.join(__dirname, 'app', 'vendor', 'rnnoise', 'rnnoise_simd.wasm')));
+// YouTube のログイン状態（ケント用）。cookie は persist:yt に残るので、一度ログインすれば次からもそのまま
+ipcMain.handle('yt-login-state', async () => {
+  const ses = session.fromPartition(YT_PARTITION);
+  const c = await ses.cookies.get({ domain: 'youtube.com' });
+  return c.some(x => x.name === 'LOGIN_INFO' || x.name === 'SAPISID' || x.name === '__Secure-3PAPISID');
+});
+ipcMain.handle('yt-logout', async () => {
+  const ses = session.fromPartition(YT_PARTITION);
+  for (const c of await ses.cookies.get({})) {
+    if (!/(^|\.)(youtube|google)\.com$/.test(c.domain.replace(/^\./, '')) && !/google\.co\.jp$/.test(c.domain)) continue;
+    const url = (c.secure ? 'https://' : 'http://') + c.domain.replace(/^\./, '') + (c.path || '/');
+    try { await ses.cookies.remove(url, c.name); } catch (e) { }
+  }
+  // シアターモードの設定は残す
+  try { await ses.cookies.set({ url: 'https://www.youtube.com', name: 'wide', value: '1', domain: '.youtube.com', expirationDate: Math.floor(Date.now() / 1000) + 3600 * 24 * 365 * 5 }); } catch (e) { }
+  return true;
+});
 // 詳細設定の書き出し・読み込み（ケント用）
 ipcMain.handle('adv-export', async (e, json) => {
   const r = await dialog.showSaveDialog({ defaultPath: 'かんたんカラオケ設定.json', filters: [{ name: '設定', extensions: ['json'] }] });
