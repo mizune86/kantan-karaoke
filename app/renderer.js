@@ -13,6 +13,7 @@ const st = {
   echo: (() => { const e = store.get('echo', 2); return e === true ? 2 : e === false ? 0 : Number(e); })(),  // 0なし 1弱 2中 3強
   noise: store.get('noise', 2),
   spk: store.get('spk', 6),
+  addKaraoke: store.get('addKaraoke', false),   // 検索に「カラオケ」を足すか（ふだんは足さない）
   trimDb: store.get('trimDb', 0),   // マイク入口の自動調整量
   override: store.get('override', { mic: null, hp: null, sp: null }),
   key: 0,
@@ -21,6 +22,7 @@ const st = {
 // restart: 変えたらマイクをつなぎ直す項目
 const ADV = [
   { sec: 'ノイズ' },
+  { k: 'lowLat', label: '低遅延モード（声の遅れを減らす。AIノイズ消しを使わず、音の処理も遅れの出ない方式にする）', type: 'bool', def: true, restart: true },
   { k: 'nsMode', label: 'サーッという雑音の消し方', type: 'select', def: 'ai', restart: true,
     options: [['ai', 'AI（RNNoise）おすすめ'], ['chrome', 'Chrome標準'], ['off', '消さない']] },
   { k: 'autoTrim', label: 'マイクの入りを自動で合わせる（小さすぎ・大きすぎを直す）', type: 'bool', def: true },
@@ -159,8 +161,16 @@ const Voice = {
     const bq = (type, f, q) => { const n = ctx.createBiquadFilter(); n.type = type; n.frequency.value = f; if (q) n.Q.value = q; return n; };
     const warm = bq('lowshelf', 250), mid = bq('peaking', 800, 1), presence = bq('peaking', 3000, 1);
     const treble = bq('highshelf', 6000), lpf = bq('lowpass', 9000, 0.7);
-    const comp = ctx.createDynamicsCompressor();
-    comp.knee.value = 10; comp.attack.value = 0.005; comp.release.value = 0.15;
+    const lowLat = !!adv.lowLat;
+    let comp;
+    if (lowLat) {
+      await ctx.audioWorklet.addModule('dyn-worklet.js');
+      comp = new AudioWorkletNode(ctx, 'kk-comp');
+      comp.threshold = comp.parameters.get('threshold'); comp.ratio = comp.parameters.get('ratio');
+    } else {
+      comp = ctx.createDynamicsCompressor();
+      comp.knee.value = 10; comp.attack.value = 0.005; comp.release.value = 0.15;
+    }
     const makeup = ctx.createGain();
     const voice = ctx.createGain();
     // エコー：ホールの響き（リバーブ）＋カラオケのやまびこ（ディレイ）
@@ -174,9 +184,13 @@ const Voice = {
     const delWet = ctx.createGain();
     // 出口：スピーカーは低音カット、最後に割れ防止のリミッター
     const out = ctx.createGain();
-    const limiter = ctx.createDynamicsCompressor();
-    limiter.threshold.value = -2; limiter.knee.value = 0; limiter.ratio.value = 20;
-    limiter.attack.value = 0.002; limiter.release.value = 0.1;
+    let limiter;
+    if (lowLat) limiter = new AudioWorkletNode(ctx, 'kk-limit');
+    else {
+      limiter = ctx.createDynamicsCompressor();
+      limiter.threshold.value = -2; limiter.knee.value = 0; limiter.ratio.value = 20;
+      limiter.attack.value = 0.002; limiter.release.value = 0.1;
+    }
 
     // 入口：自動音量合わせ → AIノイズ除去
     const trim = ctx.createGain();
@@ -184,7 +198,7 @@ const Voice = {
     const raw = ctx.createAnalyser(); raw.fftSize = 2048;
     src.connect(raw);
     let node = src.connect(trim);
-    if (adv.nsMode === 'ai') {
+    if (adv.nsMode === 'ai' && !lowLat) {
       try {
         if (!rnnoiseWasm) rnnoiseWasm = await window.kk.rnnoiseWasm();
         await ctx.audioWorklet.addModule('vendor/rnnoise/workletProcessor.js');
@@ -193,7 +207,7 @@ const Voice = {
         node = node.connect(rn);
         this.nsActive = 'ai';
       } catch (e) { console.warn('rnnoise', e); this.nsActive = 'off'; }
-    } else this.nsActive = adv.nsMode;
+    } else this.nsActive = lowLat && adv.nsMode === 'ai' ? 'off' : adv.nsMode;
     node = node.connect(hpf);
     for (const n of notches) node = node.connect(n);
     if (fshift) node = node.connect(fshift);
@@ -228,8 +242,20 @@ const Voice = {
     if (ctx.state !== 'running') ctx.resume();
     if (this.afs) this.afs.slots.forEach((sl, i) => { if (sl) { notches[i].frequency.value = sl.hz; notches[i].gain.value = sl.depth; } });
     this.trimNode = trim; this.rawAn = raw;
-    return { ctx, gate, duck, voice, wet, out, isSpeaker, notches, trim, hpf, warm, mid, presence, treble, lpf, comp, makeup,
+    return { ctx, lowLat, gate, duck, voice, wet, out, isSpeaker, notches, trim, hpf, warm, mid, presence, treble, lpf, comp, makeup,
       conv, revWet, delay, fb, delWet, send, rLen: adv.rLen };
+  },
+
+  // PC の中の遅れの目安（ミリ秒）。マイクの取り込み＋アプリの処理＋出力の準備。テレビ側の遅れは入らない
+  latencyMs() {
+    const c = this.chains[0];
+    if (!c) return null;
+    const track = this.stream && this.stream.getAudioTracks()[0];
+    const inL = track && track.getSettings ? track.getSettings().latency : 0;
+    const outL = c.ctx.outputLatency || 0.015;
+    const proc = (this.nsActive === 'ai' ? 0.0133 : this.nsActive === 'chrome' ? 0.01 : 0) + (c.lowLat ? 0 : 0.012);
+    const sec = (inL || 0.02) + (c.ctx.baseLatency || 0) + outL + proc;
+    return Math.max(5, Math.round(sec * 1000 / 5) * 5);
   },
 
   apply() {
@@ -601,7 +627,8 @@ function playVideo(id) {
 async function search(raw) {
   const q0 = raw.trim();
   if (!q0) { $('q').focus(); toast('曲名を入れてください'); return; }
-  const q = /カラオケ|karaoke/i.test(q0) ? q0 : q0 + ' カラオケ';
+  // ふだんは足さない（本人の歌に合わせて歌いたいので）。設定で入れると、「カラオケ」を足して探す
+  const q = st.addKaraoke && !/カラオケ|karaoke/i.test(q0) ? q0 + ' カラオケ' : q0;
   show('welcome', false);
   show('results', false);
   showLoading('さがしています…');
@@ -716,8 +743,14 @@ $('gear').addEventListener('click', () => {
   fillSelect($('selSp'), 'audiooutput', st.override.sp, true);
   $('spkLevel').value = st.spk;
   document.querySelectorAll('input[name=noise]').forEach(r => { r.checked = Number(r.value) === Number(st.noise); });
+  $('addKaraoke').checked = !!st.addKaraoke;
+  showLatency();
   $('settings').showModal();
 });
+function showLatency() {
+  const ms = Voice.latencyMs();
+  $('latencyNote').textContent = ms ? `PCの中の遅れ：約 ${ms} ミリ秒（目安。テレビやスピーカー側の遅れは入りません）` : '';
+}
 function onOverride() {
   st.override = { mic: $('selMic').value || null, hp: $('selHp').value || null, sp: $('selSp').value || null };
   store.set('override', st.override);
@@ -728,6 +761,7 @@ $('spkLevel').addEventListener('input', () => { st.spk = Number($('spkLevel').va
 document.querySelectorAll('input[name=noise]').forEach(r => r.addEventListener('change', () => {
   st.noise = Number(r.value); store.set('noise', st.noise); Voice.apply();
 }));
+$('addKaraoke').addEventListener('change', () => { st.addKaraoke = $('addKaraoke').checked; store.set('addKaraoke', st.addKaraoke); });
 $('settingsClose').addEventListener('click', () => $('settings').close());
 
 // ---------------------------------------------------------------- 開始
