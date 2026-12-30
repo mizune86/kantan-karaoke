@@ -366,6 +366,8 @@ let deviceList = [];
 const sameDev = (a, b) => (a ? a.deviceId : null) === (b ? b.deviceId : null);
 const shortName = (d) => (d ? KKDevices.strip(d.label) : 'なし');
 
+function showUsbWarning(on) { $('usbWarn').classList.toggle('hidden', !on); }
+
 async function setupDevices(reason) {
   try {
     if (!deviceList.length) {
@@ -378,7 +380,9 @@ async function setupDevices(reason) {
     const changed = !sameDev(next.mic, current.mic) || !sameDev(next.hp, current.hp) ||
       !sameDev(next.sp, current.sp) || !Voice.stream;
     current = next;
-    if (!next.mic) { Voice.stop(); toast('マイクが見つかりません。挿しなおしてください', 5000); return; }
+    // USBマイクがつながっていないときは、声を止めて警告を出す（つながると自動で消える）
+    showUsbWarning(!next.mic);
+    if (!next.mic) { Voice.stop(); return; }
     if (changed) {
       await Voice.start(next.mic, next.hp, next.sp);
       if (next.spSameAsHp) toast('スピーカー（声だけ）がヘッドホンと同じ出口なので、スピーカー側は使いません', 6000);
@@ -388,7 +392,8 @@ async function setupDevices(reason) {
     sendToYT();
   } catch (e) {
     console.error(e);
-    toast('マイク・ヘッドホンを確かめてください', 5000);
+    if (e && e.name === 'NotFoundError') { showUsbWarning(true); Voice.stop(); }   // マイクが1つも見つからない
+    else toast('マイク・ヘッドホンを確かめてください', 5000);
   }
 }
 
@@ -690,7 +695,7 @@ document.querySelectorAll('button.pm').forEach(b => b.addEventListener('click', 
 }));
 
 // ---------------------------------------------------------------- 設定画面
-function fillSelect(sel, kind, value, allowNone) {
+function fillSelect(sel, kind, value, allowNone, only) {
   sel.replaceChildren();
   const add = (v, t) => { const o = document.createElement('option'); o.value = v; o.textContent = t; sel.append(o); };
   add('', '自動');
@@ -698,6 +703,7 @@ function fillSelect(sel, kind, value, allowNone) {
   const seen = new Set();
   for (const d of deviceList) {
     if (d.kind !== kind || d.deviceId === 'default' || d.deviceId === 'communications') continue;
+    if (only && !only(d)) continue;
     const l = KKDevices.strip(d.label);
     if (seen.has(l)) continue;
     seen.add(l); add(l, l);
@@ -705,7 +711,7 @@ function fillSelect(sel, kind, value, allowNone) {
   sel.value = value || '';
 }
 $('gear').addEventListener('click', () => {
-  fillSelect($('selMic'), 'audioinput', st.override.mic);
+  fillSelect($('selMic'), 'audioinput', st.override.mic, false, d => KKDevices.isUsbMic(d, deviceList));
   fillSelect($('selHp'), 'audiooutput', st.override.hp);
   fillSelect($('selSp'), 'audiooutput', st.override.sp, true);
   $('spkLevel').value = st.spk;

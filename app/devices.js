@@ -14,6 +14,15 @@
     return all.some(x => x !== d && /hands-?free|ハンズフリー/i.test(x.label) && hw(x.label).includes(name));
   }
 
+  // USBマイクだけを使う。ラベルに USB と入っているか、USB機器につく (0f0d:011a) 形式のIDがあるもの。
+  // 内蔵マイク（Realtek など）・仮想デバイス・Bluetooth は対象外
+  const VIDPID = /\([0-9a-f]{4}:[0-9a-f]{4}\)/i;
+  function isUsbMic(d, all) {
+    if (!d || VIRTUAL.test(d.label)) return false;
+    if (!/usb/i.test(d.label) && !VIDPID.test(d.label)) return false;
+    return !isWireless(d, all || []);
+  }
+
   function strip(label) {
     return (label || '').replace(/^(既定|規定|Default|通信|Communications)\s*-\s*/i, '').trim();
   }
@@ -51,11 +60,11 @@
     const defIn = defaultLabel(ins), defOut = defaultLabel(outs);
     const byLabel = (list, label) => list.find(d => strip(d.label) === label);
 
-    // マイク
-    let mic = override.mic && byLabel(rIns, override.mic);
+    // マイク：USBマイクだけ。つながっていなければ null（内蔵マイクなどには切り替えない）
+    const usbIns = rIns.filter(d => isUsbMic(d, devs));
+    let mic = override.mic && byLabel(usbIns, override.mic);
     if (!mic) {
-      const ranked = rIns.map(d => ({ d, s: scoreMic(d, defIn) })).filter(x => x.s > -1000)
-        .sort((a, b) => b.s - a.s);
+      const ranked = usbIns.map(d => ({ d, s: scoreMic(d, defIn) })).sort((a, b) => b.s - a.s);
       mic = ranked.length ? ranked[0].d : null;
     }
 
@@ -86,11 +95,12 @@
     if (sameAsHp) sp = null;
     return {
       spSameAsHp: sameAsHp,
+      usbMissing: !mic,
       mic, hp, sp,
       hpIsDefault: !!(hp && strip(hp.label) === defOut),
       hpWireless: isWireless(hp, devs),
     };
   }
 
-  root.KKDevices = { pick, strip, hw, isWireless };
+  root.KKDevices = { pick, strip, hw, isWireless, isUsbMic };
 })(typeof window !== 'undefined' ? window : globalThis);

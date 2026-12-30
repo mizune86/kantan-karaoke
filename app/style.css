@@ -158,6 +158,15 @@ dialog input[type=range] { width: 100%; }
 #toast { position: fixed; left: 50%; bottom: 1.5em; transform: translateX(-50%); background: #000d;
   border: 2px solid var(--accent); padding: .6em 1.2em; border-radius: 12px; font-size: 1.1em; z-index: 10; }
 
+/* USBマイク未接続の警告（つながると自動で消える） */
+#usbWarn { position: fixed; inset: 0; background: rgba(120, 0, 0, .6); display: flex; align-items: center;
+  justify-content: center; z-index: 30; }
+#usbWarn.hidden { display: none; }
+.usbwarn-box { background: #2a0d0d; border: calc(var(--p) * 6) solid #ff4d4d; border-radius: calc(var(--p) * 22);
+  padding: calc(var(--p) * 40) calc(var(--p) * 60); text-align: center; box-shadow: 0 0 60px #ff000088; }
+.usbwarn-title { font-size: calc(var(--p) * 64); font-weight: bold; color: #ff6b6b; margin-bottom: calc(var(--p) * 24); }
+.usbwarn-sub { font-size: calc(var(--p) * 38); line-height: 1.6; color: #ffe0e0; }
+
 /* ハウリング警告 */
 #howl { position: fixed; inset: 0; background: rgba(120, 0, 0, .55); display: flex; align-items: center;
   justify-content: center; z-index: 20; }
